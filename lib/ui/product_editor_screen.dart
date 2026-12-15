@@ -378,7 +378,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                           ),
                         );
                       }),
-                      FilledButton.tonal(
+                      FilledButton.icon(
                         onPressed: () => _addComponent(store),
                         icon: const Icon(Icons.add),
                         label: const Text('Добавить компонент'),

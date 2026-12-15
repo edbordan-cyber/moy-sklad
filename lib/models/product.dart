@@ -39,8 +39,8 @@ class ProductComponent {
   ProductComponent copyWith({double? quantity, double? price, String? materialName, String? unit}) => ProductComponent(
         id: id,
         materialId: materialId,
-        materialName: materialName,
-        unit: unit,
+        materialName: materialName ?? this.materialName,
+        unit: unit ?? this.unit,
         quantity: quantity ?? this.quantity,
         price: price ?? this.price,
       );

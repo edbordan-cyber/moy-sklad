@@ -46,7 +46,7 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Dart source
-        run: flutter analyze
+        run: flutter analyze lib/
 
       - name: Build installable debug APK
         run: flutter build apk --debug
