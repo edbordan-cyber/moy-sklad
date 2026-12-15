@@ -45,8 +45,8 @@ jobs:
       - name: Fix compileSdk for plugins
         shell: bash
         run: |
-          sed -i '/compileSdk[[:space:]]*=/s/=.*/= 36/' android/app/build.gradle.kts
-          sed -i '/compileSdkVersion[[:space:]]*=/s/=.*/= 36/' android/app/build.gradle.kts
+          sed -i 's/flutter\.compileSdkVersion/36/g' android/app/build.gradle.kts
+          sed -i '/compileSdkVersion/s/=.*/= 36/' android/app/build.gradle.kts
           grep -n "compileSdk" android/app/build.gradle.kts | head -5
 
       - name: Install dependencies
