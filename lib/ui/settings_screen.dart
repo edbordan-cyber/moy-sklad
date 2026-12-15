@@ -43,8 +43,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _previewStart = gradient.colors.first;
     _previewEnd = gradient.colors.last;
     _previewDirection = settings.gradientDirection;
-    _startHex.text = hexColor(_previewStart.toInt());
-    _endHex.text = hexColor(_previewEnd.toInt());
+    _startHex.text = hexColor(_previewStart.value);
+    _endHex.text = hexColor(_previewEnd.value);
   }
 
   @override
@@ -69,8 +69,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _previewStart = gradient.colors.first;
       _previewEnd = gradient.colors.last;
       _previewDirection = next.gradientDirection;
-      _startHex.text = hexColor(_previewStart.toInt());
-      _endHex.text = hexColor(_previewEnd.toInt());
+      _startHex.text = hexColor(_previewStart.value);
+      _endHex.text = hexColor(_previewEnd.value);
     });
     await store.updateSettings(next);
   }
