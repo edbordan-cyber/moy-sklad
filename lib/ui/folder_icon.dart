@@ -95,9 +95,7 @@ class FolderIcon extends StatelessWidget {
       tileShapeFromIndex(settings.fxTileShape),
       size * 0.34,
     );
-    final shadowColor = settings.fxShadow
-        ? scheme.shadowColor
-        : Colors.transparent;
+    final shadowColor = settings.fxShadow ? Colors.black : Colors.transparent;
 
     final base = Container(
       width: size,
@@ -227,20 +225,18 @@ class FolderIcon extends StatelessWidget {
       height: size,
       decoration: ShapeDecoration(
         shape: shape,
-        color: const Color(0xFF2A343E),
-        gradients: bevel
-            ? {
-                ShapeDecoration.linearGradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.22),
-                    const Color(0xFF2A343E),
-                    Colors.black.withValues(alpha: 0.35),
-                  ],
-                ),
-              }
+        gradient: bevel
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withValues(alpha: 0.22),
+                  const Color(0xFF2A343E),
+                  Colors.black.withValues(alpha: 0.35),
+                ],
+              )
             : null,
+        color: bevel ? null : const Color(0xFF2A343E),
         shadows: settings.fxShadow
             ? Glass.depth(enabled: true, shadow: shadowColor)
             : [],

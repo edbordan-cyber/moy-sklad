@@ -725,7 +725,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             settings.copyWith(glassEffect: value),
                           );
                         },
-                        secondary: const Icon(Icons.filter_blur_outlined),
+                        secondary: Icon(Icons.blur_on),
                         title: const Text('Прозрачность и стекло'),
                         subtitle: const Text(
                           'Размытие фона (blur) и полупрозрачные поверхности окон',

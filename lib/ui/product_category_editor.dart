@@ -142,7 +142,8 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
                 spacing: 10,
                 runSpacing: 10,
                 children: kFolderIcons.map((entry) {
-                  final (key, label, _, _) = entry;
+                  final key = entry.$1;
+                  final label = entry.$2;
                   final selected = _iconKey == key;
                   return GestureDetector(
                     onTap: () => setState(() => _iconKey = key),
@@ -163,7 +164,7 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
                           child: FolderIcon(
                             iconKey: key,
                             colorValue: _colorValue,
-                            iconStyle: 1,
+                            settings: context.read<AppStore>(),
                             size: 44,
                           ),
                         ),
@@ -298,7 +299,7 @@ class _ProductCategoryEditorSheetState
               leading: FolderIcon(
                 iconKey: cat.icon,
                 colorValue: cat.colorValue,
-                iconStyle: widget.store.settings.iconStyle,
+                settings: widget.store.settings,
                 size: 36,
               ),
               title: Text(

@@ -276,13 +276,25 @@ class CatalogScreenState extends State<CatalogScreen> {
       margin: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: folderGradient(
-          themeKind,
-          cat.colorValue,
-          direction: store.settings.gradientDirection,
-          startColor: store.settings.gradientStartColor,
-          endColor: store.settings.gradientEndColor,
-        ),
+        gradient: cat.colorValue != null
+            ? LinearGradient(
+                begin: AppTheme.gradientAlignment(
+                  store.settings.gradientDirection,
+                ).$1,
+                end: AppTheme.gradientAlignment(
+                  store.settings.gradientDirection,
+                ).$2,
+                colors: [
+                  _darkenColor(Color(cat.colorValue!), 0.45),
+                  _darkenColor(Color(cat.colorValue!), 0.8),
+                ],
+              )
+            : AppTheme.gradient(
+                themeKind,
+                direction: store.settings.gradientDirection,
+                startColor: store.settings.gradientStartColor,
+                endColor: store.settings.gradientEndColor,
+              ),
         border: Border.all(color: scheme.outline.withValues(alpha: 0.25)),
       ),
       child: InkWell(
@@ -295,7 +307,7 @@ class CatalogScreenState extends State<CatalogScreen> {
               FolderIcon(
                 iconKey: cat.icon,
                 colorValue: cat.colorValue,
-                iconStyle: store.settings.iconStyle,
+                settings: store.settings,
                 size: 52,
               ),
               const SizedBox(width: 14),
@@ -772,6 +784,15 @@ class _ProductCard extends StatelessWidget {
   }
 }
 
+Color _darkenColor(Color c, double factor) {
+  return Color.fromARGB(
+    c.a.toInt(),
+    (c.r * factor).round().clamp(0, 255),
+    (c.g * factor).round().clamp(0, 255),
+    (c.b * factor).round().clamp(0, 255),
+  );
+}
+
 /// Компактная строка товара для режима «Список»:
 /// иконка автомобильной марки (папки), название, артикул и цена.
 class _ProductRow extends StatelessWidget {
@@ -807,7 +828,7 @@ class _ProductRow extends StatelessWidget {
               FolderIcon(
                 iconKey: folder?.icon ?? 'car',
                 colorValue: folder?.colorValue,
-                iconStyle: store.settings.iconStyle,
+                settings: store.settings,
                 size: 40,
               ),
               const SizedBox(width: 12),
