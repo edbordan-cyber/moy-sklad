@@ -11,6 +11,7 @@ import '../services/sound_service.dart';
 import '../theme.dart';
 import '../utils.dart';
 import 'glass.dart';
+import 'folder_icon.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
