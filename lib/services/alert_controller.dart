@@ -31,11 +31,18 @@ class AlertController {
               color: Colors.red,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 32),
+            child: const Icon(
+              Icons.warning_amber_rounded,
+              color: Colors.white,
+              size: 32,
+            ),
           ),
           title: const Text(
             'ЗАКАНЧИВАЮТСЯ МАТЕРИАЛЫ!',
-            style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.w800),
+            style: TextStyle(
+              color: Colors.redAccent,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           content: SizedBox(
             width: double.maxFinite,
@@ -53,9 +60,18 @@ class AlertController {
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(
                       children: [
-                        const Icon(Icons.error_outline, color: Colors.redAccent, size: 18),
+                        const Icon(
+                          Icons.error_outline,
+                          color: Colors.redAccent,
+                          size: 18,
+                        ),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(name, style: const TextStyle(fontWeight: FontWeight.w600))),
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -86,7 +102,8 @@ class AlertController {
     await showLowStock(names, settings);
   }
 
-  static String describeLow(List<String> names) => names.map((n) => '• $n').join('\n');
+  static String describeLow(List<String> names) =>
+      names.map((n) => '• $n').join('\n');
 
   static String stampNow() => dateTimeStr(DateTime.now());
 }

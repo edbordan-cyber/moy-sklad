@@ -21,25 +21,25 @@ class ConsumptionItem {
   });
 
   Map<String, Object?> toMap({required String recordId}) => {
-        'id': id,
-        'record_id': recordId,
-        'material_id': materialId,
-        'material_name': materialName,
-        'quantity': quantity,
-        'unit': unit,
-        'price': price,
-        'amount': amount,
-      };
+    'id': id,
+    'record_id': recordId,
+    'material_id': materialId,
+    'material_name': materialName,
+    'quantity': quantity,
+    'unit': unit,
+    'price': price,
+    'amount': amount,
+  };
 
   factory ConsumptionItem.fromMap(Map<String, Object?> m) => ConsumptionItem(
-        id: m['id'] as String,
-        materialId: (m['material_id'] as String?) ?? '',
-        materialName: (m['material_name'] as String?) ?? '',
-        quantity: (m['quantity'] as num?)?.toDouble() ?? 0,
-        unit: (m['unit'] as String?) ?? '',
-        price: (m['price'] as num?)?.toDouble() ?? 0,
-        amount: (m['amount'] as num?)?.toDouble() ?? 0,
-      );
+    id: m['id'] as String,
+    materialId: (m['material_id'] as String?) ?? '',
+    materialName: (m['material_name'] as String?) ?? '',
+    quantity: (m['quantity'] as num?)?.toDouble() ?? 0,
+    unit: (m['unit'] as String?) ?? '',
+    price: (m['price'] as num?)?.toDouble() ?? 0,
+    amount: (m['amount'] as num?)?.toDouble() ?? 0,
+  );
 }
 
 /// Факт производства (и списания материалов со склада).
@@ -67,28 +67,32 @@ class ProductionRecord {
   });
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'product_id': productId,
-        'product_name': productName,
-        'quantity': quantity,
-        'cost': cost,
-        'sale_price': salePrice,
-        'profit': profit,
-        'created_at': createdAt.millisecondsSinceEpoch,
-      };
+    'id': id,
+    'product_id': productId,
+    'product_name': productName,
+    'quantity': quantity,
+    'cost': cost,
+    'sale_price': salePrice,
+    'profit': profit,
+    'created_at': createdAt.millisecondsSinceEpoch,
+  };
 
-  factory ProductionRecord.fromMap(Map<String, Object?> m, List<ConsumptionItem> items) =>
-      ProductionRecord(
-        id: m['id'] as String,
-        productId: (m['product_id'] as String?) ?? '',
-        productName: (m['product_name'] as String?) ?? '',
-        quantity: (m['quantity'] as num?)?.toInt() ?? 1,
-        cost: (m['cost'] as num?)?.toDouble() ?? 0,
-        salePrice: (m['sale_price'] as num?)?.toDouble() ?? 0,
-        profit: (m['profit'] as num?)?.toDouble() ?? 0,
-        createdAt: DateTime.fromMillisecondsSinceEpoch((m['created_at'] as num?)?.toInt() ?? 0),
-        items: items,
-      );
+  factory ProductionRecord.fromMap(
+    Map<String, Object?> m,
+    List<ConsumptionItem> items,
+  ) => ProductionRecord(
+    id: m['id'] as String,
+    productId: (m['product_id'] as String?) ?? '',
+    productName: (m['product_name'] as String?) ?? '',
+    quantity: (m['quantity'] as num?)?.toInt() ?? 1,
+    cost: (m['cost'] as num?)?.toDouble() ?? 0,
+    salePrice: (m['sale_price'] as num?)?.toDouble() ?? 0,
+    profit: (m['profit'] as num?)?.toDouble() ?? 0,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(
+      (m['created_at'] as num?)?.toInt() ?? 0,
+    ),
+    items: items,
+  );
 }
 
 class ProductionResult {

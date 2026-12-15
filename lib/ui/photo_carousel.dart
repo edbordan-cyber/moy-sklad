@@ -35,7 +35,8 @@ class _PhotoCarouselState extends State<PhotoCarousel> {
   @override
   void didUpdateWidget(covariant PhotoCarousel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.photos.length != oldWidget.photos.length && _current >= widget.photos.length) {
+    if (widget.photos.length != oldWidget.photos.length &&
+        _current >= widget.photos.length) {
       _current = widget.photos.isEmpty ? 0 : widget.photos.length - 1;
       _controller = PageController(initialPage: _current);
     }
@@ -67,9 +68,16 @@ class _PhotoCarouselState extends State<PhotoCarousel> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.add_photo_alternate_outlined, size: 44, color: Colors.white38),
+              Icon(
+                Icons.add_photo_alternate_outlined,
+                size: 44,
+                color: Colors.white38,
+              ),
               SizedBox(height: 8),
-              Text('Фотографий пока нет', style: TextStyle(color: Colors.white60)),
+              Text(
+                'Фотографий пока нет',
+                style: TextStyle(color: Colors.white60),
+              ),
             ],
           ),
         ),
@@ -88,14 +96,20 @@ class _PhotoCarouselState extends State<PhotoCarousel> {
               onPageChanged: (index) => setState(() => _current = index),
               itemBuilder: (context, index) => GestureDetector(
                 onTap: () => _openFullscreen(index),
-                child: StoredImage(fileName: widget.photos[index], fit: BoxFit.cover),
+                child: StoredImage(
+                  fileName: widget.photos[index],
+                  fit: BoxFit.cover,
+                ),
               ),
             ),
             Positioned(
               top: 8,
               right: 8,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.black54,
                   borderRadius: BorderRadius.circular(20),
@@ -113,7 +127,10 @@ class _PhotoCarouselState extends State<PhotoCarousel> {
                 child: CircleAvatar(
                   backgroundColor: Colors.black54,
                   child: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      color: Colors.redAccent,
+                    ),
                     onPressed: () => widget.onRemove!(_current),
                   ),
                 ),
@@ -150,7 +167,11 @@ class PhotoViewer extends StatefulWidget {
   final List<String> photos;
   final int initialIndex;
 
-  const PhotoViewer({super.key, required this.photos, required this.initialIndex});
+  const PhotoViewer({
+    super.key,
+    required this.photos,
+    required this.initialIndex,
+  });
 
   @override
   State<PhotoViewer> createState() => _PhotoViewerState();
@@ -175,64 +196,69 @@ class _PhotoViewerState extends State<PhotoViewer> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: Colors.black,
-        appBar: AppBar(
-          backgroundColor: Colors.black,
-          title: Text('${_current + 1} из ${widget.photos.length}'),
-          leading: IconButton(
-            icon: const Icon(Icons.close),
-            onPressed: () => Navigator.pop(context),
-          ),
-        ),
-        body: Stack(
-          children: [
-            PageView.builder(
-              controller: _controller,
-              itemCount: widget.photos.length,
-              onPageChanged: (index) => setState(() => _current = index),
-              itemBuilder: (context, index) => InteractiveViewer(
-                minScale: 0.5,
-                maxScale: 5,
-                child: Center(child: StoredImage(fileName: widget.photos[index], fit: BoxFit.contain)),
+    backgroundColor: Colors.black,
+    appBar: AppBar(
+      backgroundColor: Colors.black,
+      title: Text('${_current + 1} из ${widget.photos.length}'),
+      leading: IconButton(
+        icon: const Icon(Icons.close),
+        onPressed: () => Navigator.pop(context),
+      ),
+    ),
+    body: Stack(
+      children: [
+        PageView.builder(
+          controller: _controller,
+          itemCount: widget.photos.length,
+          onPageChanged: (index) => setState(() => _current = index),
+          itemBuilder: (context, index) => InteractiveViewer(
+            minScale: 0.5,
+            maxScale: 5,
+            child: Center(
+              child: StoredImage(
+                fileName: widget.photos[index],
+                fit: BoxFit.contain,
               ),
             ),
-            if (widget.photos.length > 1)
-              Positioned(
-                left: 8,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: CircleAvatar(
-                    backgroundColor: Colors.black54,
-                    child: IconButton(
-                      icon: const Icon(Icons.arrow_back_ios_new),
-                      onPressed: () => _controller.previousPage(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOut,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            if (widget.photos.length > 1)
-              Positioned(
-                right: 8,
-                top: 0,
-                bottom: 0,
-                child: Center(
-                  child: CircleAvatar(
-                    backgroundColor: Colors.black54,
-                    child: IconButton(
-                      icon: const Icon(Icons.arrow_forward_ios),
-                      onPressed: () => _controller.nextPage(
-                        duration: const Duration(milliseconds: 200),
-                        curve: Curves.easeOut,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ],
+          ),
         ),
-      );
+        if (widget.photos.length > 1)
+          Positioned(
+            left: 8,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: CircleAvatar(
+                backgroundColor: Colors.black54,
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_back_ios_new),
+                  onPressed: () => _controller.previousPage(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (widget.photos.length > 1)
+          Positioned(
+            right: 8,
+            top: 0,
+            bottom: 0,
+            child: Center(
+              child: CircleAvatar(
+                backgroundColor: Colors.black54,
+                child: IconButton(
+                  icon: const Icon(Icons.arrow_forward_ios),
+                  onPressed: () => _controller.nextPage(
+                    duration: const Duration(milliseconds: 200),
+                    curve: Curves.easeOut,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }

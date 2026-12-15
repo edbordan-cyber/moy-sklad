@@ -8,6 +8,7 @@ class ProductComponent {
   final String materialName;
   final String unit;
   final double quantity;
+
   /// Актуальная цена material со склада (подставляется при загрузке из БД).
   final double price;
 
@@ -36,16 +37,22 @@ class ProductComponent {
 
   double get amount => quantity * price;
 
-  ProductComponent copyWith({double? quantity, double? price, String? materialName, String? unit}) => ProductComponent(
-        id: id,
-        materialId: materialId,
-        materialName: materialName ?? this.materialName,
-        unit: unit ?? this.unit,
-        quantity: quantity ?? this.quantity,
-        price: price ?? this.price,
-      );
+  ProductComponent copyWith({
+    double? quantity,
+    double? price,
+    String? materialName,
+    String? unit,
+  }) => ProductComponent(
+    id: id,
+    materialId: materialId,
+    materialName: materialName ?? this.materialName,
+    unit: unit ?? this.unit,
+    quantity: quantity ?? this.quantity,
+    price: price ?? this.price,
+  );
 
-  Map<String, Object?> toMap({required String productId, required int order}) => {
+  Map<String, Object?> toMap({required String productId, required int order}) =>
+      {
         'id': id,
         'product_id': productId,
         'material_id': materialId,
@@ -57,13 +64,13 @@ class ProductComponent {
       };
 
   factory ProductComponent.fromMap(Map<String, Object?> m) => ProductComponent(
-        id: m['id'] as String,
-        materialId: (m['material_id'] as String?) ?? '',
-        materialName: (m['material_name'] as String?) ?? '',
-        unit: (m['unit'] as String?) ?? '',
-        quantity: (m['quantity'] as num?)?.toDouble() ?? 0,
-        price: (m['price'] as num?)?.toDouble() ?? 0,
-      );
+    id: m['id'] as String,
+    materialId: (m['material_id'] as String?) ?? '',
+    materialName: (m['material_name'] as String?) ?? '',
+    unit: (m['unit'] as String?) ?? '',
+    quantity: (m['quantity'] as num?)?.toDouble() ?? 0,
+    price: (m['price'] as num?)?.toDouble() ?? 0,
+  );
 }
 
 /// Готовое изделие / модель.
@@ -77,6 +84,9 @@ class Product {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// ID категории каталога (null — без категории).
+  final String? categoryId;
+
   const Product({
     required this.id,
     required this.name,
@@ -86,12 +96,14 @@ class Product {
     required this.components,
     required this.createdAt,
     required this.updatedAt,
+    this.categoryId,
   });
 
   factory Product.create({
     required String name,
     required String description,
     required double salePrice,
+    String? categoryId,
   }) {
     final now = DateTime.now();
     return Product(
@@ -103,6 +115,7 @@ class Product {
       components: const [],
       createdAt: now,
       updatedAt: now,
+      categoryId: categoryId,
     );
   }
 
@@ -117,24 +130,27 @@ class Product {
     double? salePrice,
     List<String>? photos,
     List<ProductComponent>? components,
-  }) =>
-      Product(
-        id: id,
-        name: name ?? this.name,
-        description: description ?? this.description,
-        salePrice: salePrice ?? this.salePrice,
-        photos: photos ?? this.photos,
-        components: components ?? this.components,
-        createdAt: createdAt,
-        updatedAt: DateTime.now(),
-      );
+    String? categoryId,
+    bool clearCategory = false,
+  }) => Product(
+    id: id,
+    name: name ?? this.name,
+    description: description ?? this.description,
+    salePrice: salePrice ?? this.salePrice,
+    photos: photos ?? this.photos,
+    components: components ?? this.components,
+    createdAt: createdAt,
+    updatedAt: DateTime.now(),
+    categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+  );
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'name': name,
-        'description': description,
-        'sale_price': salePrice,
-        'created_at': createdAt.millisecondsSinceEpoch,
-        'updated_at': updatedAt.millisecondsSinceEpoch,
-      };
+    'id': id,
+    'name': name,
+    'description': description,
+    'sale_price': salePrice,
+    'created_at': createdAt.millisecondsSinceEpoch,
+    'updated_at': updatedAt.millisecondsSinceEpoch,
+    'category_id': categoryId,
+  };
 }

@@ -13,11 +13,11 @@ enum ReportPeriod { today, week, month, all }
 
 extension ReportPeriodX on ReportPeriod {
   String get label => switch (this) {
-        ReportPeriod.today => 'Сегодня',
-        ReportPeriod.week => 'Неделя',
-        ReportPeriod.month => 'Месяц',
-        ReportPeriod.all => 'Весь период',
-      };
+    ReportPeriod.today => 'Сегодня',
+    ReportPeriod.week => 'Неделя',
+    ReportPeriod.month => 'Месяц',
+    ReportPeriod.all => 'Весь период',
+  };
 
   DateTime? get start {
     final now = DateTime.now();
@@ -53,7 +53,13 @@ abstract final class ReportService {
     final stock = book['Остатки склада'];
     _setWidths(stock, [28, 8, 12, 14, 20, 14, 14]);
     _row(stock, 0, [
-      'Наименование', 'Ед.', 'Остаток', 'Цена, ₽', 'Стоимость остатка, ₽', 'Мин. порог', 'Статус'
+      'Наименование',
+      'Ед.',
+      'Остаток',
+      'Цена, ₽',
+      'Стоимость остатка, ₽',
+      'Мин. порог',
+      'Статус',
     ], header: true);
     var stockTotal = 0.0;
     for (var i = 0; i < materials.length; i++) {
@@ -70,13 +76,24 @@ abstract final class ReportService {
       ]);
     }
     _row(stock, materials.length + 1, [
-      'ИТОГО', '', '', '', stockTotal, '', ''
+      'ИТОГО',
+      '',
+      '',
+      '',
+      stockTotal,
+      '',
+      '',
     ], bold: true);
 
     final catalog = book['Каталог и себестоимость'];
     _setWidths(catalog, [30, 36, 14, 18, 18, 16]);
     _row(catalog, 0, [
-      'Изделие', 'Описание', 'Компонентов', 'Себестоимость, ₽', 'Цена продажи, ₽', 'Прибыль, ₽'
+      'Изделие',
+      'Описание',
+      'Компонентов',
+      'Себестоимость, ₽',
+      'Цена продажи, ₽',
+      'Прибыль, ₽',
     ], header: true);
     var costTotal = 0.0;
     var saleTotal = 0.0;
@@ -94,14 +111,27 @@ abstract final class ReportService {
       ]);
     }
     _row(catalog, products.length + 1, [
-      'ИТОГО', '', '', costTotal, saleTotal, saleTotal - costTotal
+      'ИТОГО',
+      '',
+      '',
+      costTotal,
+      saleTotal,
+      saleTotal - costTotal,
     ], bold: true);
 
     final history = book['История производства и списаний'];
     _setWidths(history, [18, 26, 10, 24, 8, 12, 14, 16, 20, 16]);
     _row(history, 0, [
-      'Дата', 'Изделие', 'Кол-во', 'Материал', 'Ед.', 'Расход', 'Цена, ₽', 'Сумма, ₽',
-      'Себестоимость партии, ₽', 'Прибыль партии, ₽'
+      'Дата',
+      'Изделие',
+      'Кол-во',
+      'Материал',
+      'Ед.',
+      'Расход',
+      'Цена, ₽',
+      'Сумма, ₽',
+      'Себестоимость партии, ₽',
+      'Прибыль партии, ₽',
     ], header: true);
     var rowIndex = 1;
     var spentTotal = 0.0;
@@ -115,7 +145,11 @@ abstract final class ReportService {
           dateTimeStr(record.createdAt),
           record.productName,
           record.quantity,
-          '—', '', 0, 0, 0,
+          '—',
+          '',
+          0,
+          0,
+          0,
           record.cost,
           record.profit,
         ]);
@@ -138,11 +172,21 @@ abstract final class ReportService {
       }
     }
     _row(history, rowIndex, [
-      'ИТОГО', '', '', '', '', '', '', spentTotal, recordCostTotal, recordProfitTotal
+      'ИТОГО',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      spentTotal,
+      recordCostTotal,
+      recordProfitTotal,
     ], bold: true);
 
     final bytes = book.save();
-    if (bytes == null) throw const FormatException('Не удалось сформировать XLSX');
+    if (bytes == null)
+      throw const FormatException('Не удалось сформировать XLSX');
     return Uint8List.fromList(bytes);
   }
 
@@ -152,9 +196,17 @@ abstract final class ReportService {
     }
   }
 
-  static void _row(Sheet sheet, int row, List<Object> values, {bool header = false, bool bold = false}) {
+  static void _row(
+    Sheet sheet,
+    int row,
+    List<Object> values, {
+    bool header = false,
+    bool bold = false,
+  }) {
     for (var col = 0; col < values.length; col++) {
-      final cell = sheet.cell(CellIndex.indexByColumnRow(columnIndex: col, rowIndex: row));
+      final cell = sheet.cell(
+        CellIndex.indexByColumnRow(columnIndex: col, rowIndex: row),
+      );
       final value = values[col];
       if (value is int) {
         cell.value = IntCellValue(value);
@@ -194,16 +246,29 @@ abstract final class ReportService {
     final stockRows = <List<String>>[
       ['Наименование', 'Ед.', 'Остаток', 'Цена, ₽', 'Сумма, ₽', 'Порог'],
       for (final m in materials)
-        [m.name, m.unit, fmt(m.stock), fmt(m.price), fmt(m.stockValue), fmt(m.minThreshold)],
+        [
+          m.name,
+          m.unit,
+          fmt(m.stock),
+          fmt(m.price),
+          fmt(m.stockValue),
+          fmt(m.minThreshold),
+        ],
     ];
     body.write(_table(stockRows));
-    body.write(_paragraph('Итого стоимость остатков: ${money(materials.fold(0.0, (s, m) => s + m.stockValue))}', bold: true));
+    body.write(
+      _paragraph(
+        'Итого стоимость остатков: ${money(materials.fold(0.0, (s, m) => s + m.stockValue))}',
+        bold: true,
+      ),
+    );
     body.write(_paragraph(''));
 
     body.write(_paragraph('2. Каталог и себестоимость', style: 'Heading1'));
     final catalogRows = <List<String>>[
       ['Изделие', 'Себестоимость, ₽', 'Цена продажи, ₽', 'Прибыль, ₽'],
-      for (final p in products) [p.name, fmt(p.cost), fmt(p.salePrice), fmt(p.profit)],
+      for (final p in products)
+        [p.name, fmt(p.cost), fmt(p.salePrice), fmt(p.profit)],
     ];
     body.write(_table(catalogRows));
     body.write(_paragraph(''));
@@ -212,22 +277,39 @@ abstract final class ReportService {
     final producedRows = <List<String>>[
       ['Дата', 'Изделие', 'Кол-во', 'Себестоимость, ₽', 'Прибыль, ₽'],
       for (final r in records)
-        [dateTimeStr(r.createdAt), r.productName, '${r.quantity}', fmt(r.cost), fmt(r.profit)],
+        [
+          dateTimeStr(r.createdAt),
+          r.productName,
+          '${r.quantity}',
+          fmt(r.cost),
+          fmt(r.profit),
+        ],
     ];
     body.write(_table(producedRows));
-    body.write(_paragraph('Итого себестоимость партий: ${money(records.fold(0.0, (s, r) => s + r.cost))}', bold: true));
-    body.write(_paragraph('Итого прибыль: ${money(records.fold(0.0, (s, r) => s + r.profit))}', bold: true));
+    body.write(
+      _paragraph(
+        'Итого себестоимость партий: ${money(records.fold(0.0, (s, r) => s + r.cost))}',
+        bold: true,
+      ),
+    );
+    body.write(
+      _paragraph(
+        'Итого прибыль: ${money(records.fold(0.0, (s, r) => s + r.profit))}',
+        bold: true,
+      ),
+    );
     body.write(_paragraph(''));
 
-    body.write(_paragraph('4. Потраченные материалы за период', style: 'Heading1'));
+    body.write(
+      _paragraph('4. Потраченные материалы за период', style: 'Heading1'),
+    );
     final aggregated = <String, Map<String, dynamic>>{};
     for (final record in records) {
       for (final item in record.items) {
-        final entry = aggregated.putIfAbsent(item.materialName, () => {
-              'unit': item.unit,
-              'qty': 0.0,
-              'amount': 0.0,
-            });
+        final entry = aggregated.putIfAbsent(
+          item.materialName,
+          () => {'unit': item.unit, 'qty': 0.0, 'amount': 0.0},
+        );
         entry['qty'] = (entry['qty'] as double) + item.quantity;
         entry['amount'] = (entry['amount'] as double) + item.amount;
       }
@@ -243,10 +325,16 @@ abstract final class ReportService {
         ],
     ];
     body.write(_table(spentRows));
-    body.write(_paragraph('Итого потрачено материалов: ${money(aggregated.values.fold(0.0, (s, v) => s + (v['amount'] as double)))}', bold: true));
+    body.write(
+      _paragraph(
+        'Итого потрачено материалов: ${money(aggregated.values.fold(0.0, (s, v) => s + (v['amount'] as double)))}',
+        bold: true,
+      ),
+    );
     body.write(_paragraph(''));
 
-    final document = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    final document =
+        '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
   <w:body>
     ${body.toString()}
@@ -269,7 +357,8 @@ abstract final class ReportService {
     <w:rPr><w:b/><w:sz w:val="28"/><w:color w:val="263238"/></w:rPr></w:style>
 </w:styles>''';
 
-    final contentTypes = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    final contentTypes =
+        '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
   <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
   <Default Extension="xml" ContentType="application/xml"/>
@@ -291,7 +380,8 @@ abstract final class ReportService {
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>''';
 
-    final core = '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    final core =
+        '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
   xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
@@ -320,11 +410,16 @@ abstract final class ReportService {
     add('docProps/app.xml', app);
 
     final zipped = ZipEncoder().encode(archive);
-    if (zipped == null) throw const FormatException('Не удалось сформировать DOCX');
+    if (zipped == null)
+      throw const FormatException('Не удалось сформировать DOCX');
     return Uint8List.fromList(zipped);
   }
 
-  static String _paragraph(String text, {String style = 'Normal', bool bold = false}) {
+  static String _paragraph(
+    String text, {
+    String style = 'Normal',
+    bool bold = false,
+  }) {
     final runProps = bold ? '<w:rPr><w:b/></w:rPr>' : '';
     return '<w:p><w:pPr><w:pStyle w:val="$style"/></w:pPr>'
         '<w:r>$runProps<w:t xml:space="preserve">${_esc(text)}</w:t></w:r></w:p>';
@@ -334,9 +429,12 @@ abstract final class ReportService {
     if (rows.isEmpty) return '';
     final cols = rows.first.length;
     final grid = List.filled(cols, '<w:gridCol w:w="3000"/>').join();
-    final borders = <String>[
-      'top', 'left', 'bottom', 'right', 'insideH', 'insideV'
-    ].map((side) => '<w:$side w:val="single" w:sz="4" w:space="0" w:color="B0BEC5"/>').join();
+    final borders = <String>['top', 'left', 'bottom', 'right', 'insideH', 'insideV']
+        .map(
+          (side) =>
+              '<w:$side w:val="single" w:sz="4" w:space="0" w:color="B0BEC5"/>',
+        )
+        .join();
     final buffer = StringBuffer(
       '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>'
       '<w:tblBorders>$borders</w:tblBorders></w:tblPr>'

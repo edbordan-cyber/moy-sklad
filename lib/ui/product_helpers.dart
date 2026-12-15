@@ -16,11 +16,16 @@ class Shortage {
 }
 
 /// Компоненты, расход которых превышает текущий остаток на складе.
-List<Shortage> findShortages(Product product, AppStore store, {int quantity = 1}) {
+List<Shortage> findShortages(
+  Product product,
+  AppStore store, {
+  int quantity = 1,
+}) {
   final neededByMaterial = <String, double>{};
   for (final component in product.components) {
     neededByMaterial[component.materialId] =
-        (neededByMaterial[component.materialId] ?? 0) + component.quantity * quantity;
+        (neededByMaterial[component.materialId] ?? 0) +
+        component.quantity * quantity;
   }
 
   final result = <Shortage>[];
@@ -28,12 +33,14 @@ List<Shortage> findShortages(Product product, AppStore store, {int quantity = 1}
     final material = store.materialById(entry.key);
     if (material == null) continue;
     if (entry.value > material.stock) {
-      result.add(Shortage(
-        materialName: material.name,
-        needed: entry.value,
-        available: material.stock,
-        unit: material.unit,
-      ));
+      result.add(
+        Shortage(
+          materialName: material.name,
+          needed: entry.value,
+          available: material.stock,
+          unit: material.unit,
+        ),
+      );
     }
   }
   return result;

@@ -21,22 +21,22 @@ class MoySkladApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider<AppStore>.value(
-        value: store,
-        child: MaterialApp(
-          title: 'Мой склад',
-          debugShowCheckedModeBanner: false,
-          navigatorKey: AlertController.instance.navigatorKey,
-          theme: AppTheme.dark(),
-          darkTheme: AppTheme.dark(),
-          themeMode: ThemeMode.dark,
-          locale: const Locale('ru'),
-          supportedLocales: const [Locale('ru'), Locale('en')],
-          localizationsDelegates: const [
-            GlobalMaterialLocalizations.delegate,
-            GlobalWidgetsLocalizations.delegate,
-            GlobalCupertinoLocalizations.delegate,
-          ],
-          home: const AppShell(),
-        ),
-      );
+    value: store,
+    child: MaterialApp(
+      title: 'Мой склад',
+      debugShowCheckedModeBanner: false,
+      navigatorKey: AlertController.instance.navigatorKey,
+      theme: AppTheme.fromIndex(store.settings.themeIndex),
+      darkTheme: AppTheme.fromIndex(store.settings.themeIndex),
+      themeMode: ThemeMode.dark,
+      locale: const Locale('ru'),
+      supportedLocales: const [Locale('ru'), Locale('en')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      home: const AppShell(),
+    ),
+  );
 }

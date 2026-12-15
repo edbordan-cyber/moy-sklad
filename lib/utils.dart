@@ -42,6 +42,8 @@ double? parseDouble(String text) {
 }
 
 String safeFileName(String name) {
-  final replaced = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_').replaceAll(' ', '_');
+  final replaced = name
+      .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
+      .replaceAll(' ', '_');
   return replaced.isEmpty ? 'file' : replaced;
 }

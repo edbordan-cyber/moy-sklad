@@ -30,21 +30,32 @@ abstract final class BackupService {
       final archive = Archive();
 
       final dbBytes = await File(dbPath).readAsBytes();
-      archive.addFile(ArchiveFile('database/${AppDatabase.fileName}', dbBytes.length, dbBytes));
+      archive.addFile(
+        ArchiveFile(
+          'database/${AppDatabase.fileName}',
+          dbBytes.length,
+          dbBytes,
+        ),
+      );
 
       await _addDirectory(archive, photoDir, 'photos');
       await _addDirectory(archive, soundDir, 'sounds');
 
-      final infoBytes = utf8.encode(jsonEncode({
-        'app': 'Мой склад',
-        'version': 1,
-        'created_at': DateTime.now().toIso8601String(),
-        'database': AppDatabase.fileName,
-      }));
-      archive.addFile(ArchiveFile('backup_info.json', infoBytes.length, infoBytes));
+      final infoBytes = utf8.encode(
+        jsonEncode({
+          'app': 'Мой склад',
+          'version': 1,
+          'created_at': DateTime.now().toIso8601String(),
+          'database': AppDatabase.fileName,
+        }),
+      );
+      archive.addFile(
+        ArchiveFile('backup_info.json', infoBytes.length, infoBytes),
+      );
 
       final zipped = ZipEncoder().encode(archive);
-      if (zipped == null) throw const FormatException('Не удалось упаковать архив');
+      if (zipped == null)
+        throw const FormatException('Не удалось упаковать архив');
 
       final temp = await getTemporaryDirectory();
       final name = 'MoySklad_Backup_${fileStamp()}.zip';
@@ -62,12 +73,22 @@ abstract final class BackupService {
     }
   }
 
-  static Future<void> _addDirectory(Archive archive, Directory dir, String prefix) async {
+  static Future<void> _addDirectory(
+    Archive archive,
+    Directory dir,
+    String prefix,
+  ) async {
     if (!await dir.exists()) return;
     for (final entity in dir.listSync(followLinks: false)) {
       if (entity is File) {
         final bytes = await entity.readAsBytes();
-        archive.addFile(ArchiveFile('$prefix/${p.basename(entity.path)}', bytes.length, bytes));
+        archive.addFile(
+          ArchiveFile(
+            '$prefix/${p.basename(entity.path)}',
+            bytes.length,
+            bytes,
+          ),
+        );
       }
     }
   }
@@ -78,7 +99,12 @@ abstract final class BackupService {
     final archive = ZipDecoder().decodeBytes(bytes);
 
     final temp = await getTemporaryDirectory();
-    final extractDir = Directory(p.join(temp.path, 'moy_sklad_restore_${DateTime.now().microsecondsSinceEpoch}'));
+    final extractDir = Directory(
+      p.join(
+        temp.path,
+        'moy_sklad_restore_${DateTime.now().microsecondsSinceEpoch}',
+      ),
+    );
     await extractDir.create(recursive: true);
 
     try {
@@ -90,7 +116,9 @@ abstract final class BackupService {
         final out = File(p.join(extractDir.path, name));
         await out.parent.create(recursive: true);
         final content = file.content;
-        final bytes = content is String ? utf8.encode(content) : content as List<int>;
+        final bytes = content is String
+            ? utf8.encode(content)
+            : content as List<int>;
         await out.writeAsBytes(bytes);
         if (name.toLowerCase().endsWith('/${AppDatabase.fileName}') ||
             name.toLowerCase() == AppDatabase.fileName) {
@@ -98,12 +126,18 @@ abstract final class BackupService {
         }
       }
       if (!foundDb) {
-        throw const FormatException('В архиве нет файла базы данных moy_sklad.db');
+        throw const FormatException(
+          'В архиве нет файла базы данных moy_sklad.db',
+        );
       }
 
-      final restoredDb = File(p.join(extractDir.path, 'database', AppDatabase.fileName));
+      final restoredDb = File(
+        p.join(extractDir.path, 'database', AppDatabase.fileName),
+      );
       if (!await restoredDb.exists()) {
-        throw const FormatException('Не найден файл database/${AppDatabase.fileName}');
+        throw const FormatException(
+          'Не найден файл database/${AppDatabase.fileName}',
+        );
       }
       final raf = await restoredDb.open();
       final header = await raf.read(16);

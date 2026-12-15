@@ -31,7 +31,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   Future<void> _edit(AppStore store, Product product) async {
     final saved = await Navigator.push<bool>(
       context,
-      MaterialPageRoute<bool>(builder: (_) => ProductEditorScreen(product: product)),
+      MaterialPageRoute<bool>(
+        builder: (_) => ProductEditorScreen(product: product),
+      ),
     );
     if (saved == true && mounted) await store.reload();
   }
@@ -40,7 +42,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     final ok = await confirmAction(
       context,
       title: 'Удалить изделие?',
-      message: '«${product.name}» и все его фотографии будут удалены. История операций останется.',
+      message:
+          '«${product.name}» и все его фотографии будут удалены. История операций останется.',
     );
     if (!ok || !mounted) return;
     await store.deleteProduct(product);
@@ -63,7 +66,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         context,
         title: 'Нехватка материалов',
         message: shortages
-            .map((s) => '${s.materialName}: нужно ${fmt(s.needed)} ${s.unit}, есть ${fmt(s.available)} ${s.unit}')
+            .map(
+              (s) =>
+                  '${s.materialName}: нужно ${fmt(s.needed)} ${s.unit}, есть ${fmt(s.available)} ${s.unit}',
+            )
             .join('\n'),
         confirmLabel: 'Всё равно произвести',
         danger: false,
@@ -88,156 +94,184 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('Изделие'),
-          actions: [
-            Consumer<AppStore>(
-              builder: (context, store, _) {
-                final product = store.productById(widget.productId);
-                if (product == null) return const SizedBox.shrink();
-                return Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.edit_outlined),
-                      tooltip: 'Редактировать',
-                      onPressed: () => _edit(store, product),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline),
-                      tooltip: 'Удалить',
-                      onPressed: () => _delete(store, product),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ],
-        ),
-        body: Consumer<AppStore>(
+    appBar: AppBar(
+      title: const Text('Изделие'),
+      actions: [
+        Consumer<AppStore>(
           builder: (context, store, _) {
             final product = store.productById(widget.productId);
-            if (product == null) {
-              return const EmptyState(
-                icon: Icons.broken_image_outlined,
-                title: 'Изделие не найдено',
-                subtitle: 'Возможно, оно было удалено.',
-              );
-            }
-            final shortages = findShortages(product, store);
-
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PhotoCarousel(photos: product.photos, height: 240),
-                  const SizedBox(height: 20),
-                  Text(product.name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-                  if (product.description.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(product.description, style: const TextStyle(color: Colors.white70)),
-                  ],
-                  const SizedBox(height: 20),
-                  const SectionTitle('Калькуляция'),
-                  const SizedBox(height: 10),
-                  if (product.components.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Text('Компоненты не добавлены', style: TextStyle(color: Colors.white60)),
-                    )
-                  else
-                    Card(
-                      color: const Color(0xFF172126),
-                      child: Column(
-                        children: product.components.map((component) {
-                          final material = store.materialById(component.materialId);
-                          final price = material?.price ?? component.price;
-                          final short = material != null && component.quantity > material.stock;
-                          return ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: short ? Colors.red.withValues(alpha: 0.2) : null,
-                              child: Icon(
-                                short ? Icons.warning_amber_rounded : Icons.layers_outlined,
-                                color: short ? Colors.redAccent : null,
-                              ),
-                            ),
-                            title: Text(material?.name ?? component.materialName),
-                            subtitle: Text(
-                              '${fmt(component.quantity)} ${component.unit} × ${money(price)}'
-                              '${short ? '  •  на складе ${fmt(material!.stock)} ${material.unit}' : ''}',
-                              style: TextStyle(color: short ? Colors.redAccent : Colors.white60),
-                            ),
-                            trailing: Text(money(component.quantity * price)),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  if (shortages.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF421A1E),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        'Нехватка на складе:\n'
-                        '${shortages.map((s) => '• ${s.materialName}: нужно ${fmt(s.needed)} ${s.unit}, есть ${fmt(s.available)} ${s.unit}').join('\n')}',
-                        style: const TextStyle(color: Colors.redAccent),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 20),
-                  const SectionTitle('Финансы'),
-                  const SizedBox(height: 10),
-                  Card(
-                    color: const Color(0xFF172126),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        children: [
-                          _MoneyRow(label: 'Себестоимость', value: money(product.cost)),
-                          _MoneyRow(label: 'Цена продажи', value: money(product.salePrice)),
-                          const Divider(),
-                          _MoneyRow(
-                            label: 'Чистая прибыль',
-                            value: money(product.profit),
-                            color: product.profit >= 0 ? Colors.greenAccent : Colors.redAccent,
-                            bold: true,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const SectionTitle('Производство'),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 120,
-                        child: NumberField(
-                          controller: _quantity,
-                          label: 'Кол-во, шт',
-                          autofocus: false,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () => _produce(store, product),
-                          icon: const Icon(Icons.precision_manufacturing),
-                          label: const Text('Произвести / Списать'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+            if (product == null) return const SizedBox.shrink();
+            return Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.edit_outlined),
+                  tooltip: 'Редактировать',
+                  onPressed: () => _edit(store, product),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  tooltip: 'Удалить',
+                  onPressed: () => _delete(store, product),
+                ),
+              ],
             );
           },
         ),
-      );
+      ],
+    ),
+    body: Consumer<AppStore>(
+      builder: (context, store, _) {
+        final product = store.productById(widget.productId);
+        if (product == null) {
+          return const EmptyState(
+            icon: Icons.broken_image_outlined,
+            title: 'Изделие не найдено',
+            subtitle: 'Возможно, оно было удалено.',
+          );
+        }
+        final shortages = findShortages(product, store);
+
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PhotoCarousel(photos: product.photos, height: 240),
+              const SizedBox(height: 20),
+              Text(
+                product.name,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (product.description.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  product.description,
+                  style: const TextStyle(color: Colors.white70),
+                ),
+              ],
+              const SizedBox(height: 20),
+              const SectionTitle('Калькуляция'),
+              const SizedBox(height: 10),
+              if (product.components.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Компоненты не добавлены',
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                )
+              else
+                Card(
+                  color: const Color(0xFF172126),
+                  child: Column(
+                    children: product.components.map((component) {
+                      final material = store.materialById(component.materialId);
+                      final price = material?.price ?? component.price;
+                      final short =
+                          material != null &&
+                          component.quantity > material.stock;
+                      return ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: short
+                              ? Colors.red.withValues(alpha: 0.2)
+                              : null,
+                          child: Icon(
+                            short
+                                ? Icons.warning_amber_rounded
+                                : Icons.layers_outlined,
+                            color: short ? Colors.redAccent : null,
+                          ),
+                        ),
+                        title: Text(material?.name ?? component.materialName),
+                        subtitle: Text(
+                          '${fmt(component.quantity)} ${component.unit} × ${money(price)}'
+                          '${short ? '  •  на складе ${fmt(material!.stock)} ${material.unit}' : ''}',
+                          style: TextStyle(
+                            color: short ? Colors.redAccent : Colors.white60,
+                          ),
+                        ),
+                        trailing: Text(money(component.quantity * price)),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              if (shortages.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF421A1E),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    'Нехватка на складе:\n'
+                    '${shortages.map((s) => '• ${s.materialName}: нужно ${fmt(s.needed)} ${s.unit}, есть ${fmt(s.available)} ${s.unit}').join('\n')}',
+                    style: const TextStyle(color: Colors.redAccent),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
+              const SectionTitle('Финансы'),
+              const SizedBox(height: 10),
+              Card(
+                color: const Color(0xFF172126),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: [
+                      _MoneyRow(
+                        label: 'Себестоимость',
+                        value: money(product.cost),
+                      ),
+                      _MoneyRow(
+                        label: 'Цена продажи',
+                        value: money(product.salePrice),
+                      ),
+                      const Divider(),
+                      _MoneyRow(
+                        label: 'Чистая прибыль',
+                        value: money(product.profit),
+                        color: product.profit >= 0
+                            ? Colors.greenAccent
+                            : Colors.redAccent,
+                        bold: true,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              const SectionTitle('Производство'),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 120,
+                    child: NumberField(
+                      controller: _quantity,
+                      label: 'Кол-во, шт',
+                      autofocus: false,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => _produce(store, product),
+                      icon: const Icon(Icons.precision_manufacturing),
+                      label: const Text('Произвести / Списать'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
 }
 
 class _MoneyRow extends StatelessWidget {
@@ -246,24 +280,29 @@ class _MoneyRow extends StatelessWidget {
   final Color? color;
   final bool bold;
 
-  const _MoneyRow({required this.label, required this.value, this.color, this.bold = false});
+  const _MoneyRow({
+    required this.label,
+    required this.value,
+    this.color,
+    this.bold = false,
+  });
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label, style: const TextStyle(color: Colors.white70)),
-            Text(
-              value,
-              style: TextStyle(
-                color: color ?? Colors.white,
-                fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
-                fontSize: bold ? 18 : 15,
-              ),
-            ),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white70)),
+        Text(
+          value,
+          style: TextStyle(
+            color: color ?? Colors.white,
+            fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
+            fontSize: bold ? 18 : 15,
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }

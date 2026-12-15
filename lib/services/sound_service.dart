@@ -27,7 +27,8 @@ class SoundService {
       case RingtoneKind.alarm:
       case RingtoneKind.ringtone:
       case RingtoneKind.notification:
-        final asset = _systemSounds[settings.ringtone.name] ??
+        final asset =
+            _systemSounds[settings.ringtone.name] ??
             _systemSounds['notification']!;
         await _player.setReleaseMode(ReleaseMode.stop);
         await _player.play(AssetSource(asset));

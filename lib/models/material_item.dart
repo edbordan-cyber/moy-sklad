@@ -11,6 +11,9 @@ class MaterialItem {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// ID категории материала (null — без категории).
+  final String? categoryId;
+
   const MaterialItem({
     required this.id,
     required this.name,
@@ -20,6 +23,7 @@ class MaterialItem {
     required this.minThreshold,
     required this.createdAt,
     required this.updatedAt,
+    this.categoryId,
   });
 
   factory MaterialItem.create({
@@ -28,6 +32,7 @@ class MaterialItem {
     required double stock,
     required double price,
     required double minThreshold,
+    String? categoryId,
   }) {
     final now = DateTime.now();
     return MaterialItem(
@@ -39,6 +44,7 @@ class MaterialItem {
       minThreshold: minThreshold,
       createdAt: now,
       updatedAt: now,
+      categoryId: categoryId,
     );
   }
 
@@ -53,6 +59,8 @@ class MaterialItem {
     double? stock,
     double? price,
     double? minThreshold,
+    String? categoryId,
+    bool clearCategory = false,
   }) {
     return MaterialItem(
       id: id,
@@ -63,28 +71,35 @@ class MaterialItem {
       minThreshold: minThreshold ?? this.minThreshold,
       createdAt: createdAt,
       updatedAt: DateTime.now(),
+      categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
     );
   }
 
   Map<String, Object?> toMap() => {
-        'id': id,
-        'name': name,
-        'unit': unit,
-        'stock': stock,
-        'price': price,
-        'min_threshold': minThreshold,
-        'created_at': createdAt.millisecondsSinceEpoch,
-        'updated_at': updatedAt.millisecondsSinceEpoch,
-      };
+    'id': id,
+    'name': name,
+    'unit': unit,
+    'stock': stock,
+    'price': price,
+    'min_threshold': minThreshold,
+    'created_at': createdAt.millisecondsSinceEpoch,
+    'updated_at': updatedAt.millisecondsSinceEpoch,
+    'category_id': categoryId,
+  };
 
   factory MaterialItem.fromMap(Map<String, Object?> m) => MaterialItem(
-        id: m['id'] as String,
-        name: m['name'] as String,
-        unit: m['unit'] as String,
-        stock: (m['stock'] as num?)?.toDouble() ?? 0,
-        price: (m['price'] as num?)?.toDouble() ?? 0,
-        minThreshold: (m['min_threshold'] as num?)?.toDouble() ?? 0,
-        createdAt: DateTime.fromMillisecondsSinceEpoch((m['created_at'] as num?)?.toInt() ?? 0),
-        updatedAt: DateTime.fromMillisecondsSinceEpoch((m['updated_at'] as num?)?.toInt() ?? 0),
-      );
+    id: m['id'] as String,
+    name: m['name'] as String,
+    unit: m['unit'] as String,
+    stock: (m['stock'] as num?)?.toDouble() ?? 0,
+    price: (m['price'] as num?)?.toDouble() ?? 0,
+    minThreshold: (m['min_threshold'] as num?)?.toDouble() ?? 0,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(
+      (m['created_at'] as num?)?.toInt() ?? 0,
+    ),
+    updatedAt: DateTime.fromMillisecondsSinceEpoch(
+      (m['updated_at'] as num?)?.toInt() ?? 0,
+    ),
+    categoryId: m['category_id'] as String?,
+  );
 }

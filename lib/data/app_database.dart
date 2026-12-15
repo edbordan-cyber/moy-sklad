@@ -3,8 +3,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/app_settings.dart';
+import '../models/material_category.dart';
 import '../models/material_item.dart';
+import '../models/order_item.dart';
 import '../models/product.dart';
+import '../models/product_category.dart';
 import '../models/production_record.dart';
 import '../utils.dart';
 
@@ -17,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 1;
+  static const int schemaVersion = 2;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -45,12 +48,24 @@ class AppDatabase {
         for (final sql in _schema) {
           batch.execute(sql);
         }
+        for (final sql in _schemaV2) {
+          batch.execute(sql);
+        }
         await batch.commit(noResult: true);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
-        // Пока есть только первая версия схемы.
-        for (final sql in _schema) {
-          await db.execute(sql);
+        // Миграция с версии 1 на версию 2: новые таблицы и колонки.
+        if (oldVersion < 2) {
+          // Новые таблицы.
+          for (final sql in _schemaV2) {
+            await db.execute(sql);
+          }
+          // Новые колонки в существующих таблицах.
+          await db.execute('ALTER TABLE materials ADD COLUMN category_id TEXT');
+          await db.execute('ALTER TABLE products ADD COLUMN category_id TEXT');
+          await db.execute(
+            'ALTER TABLE app_settings ADD COLUMN theme_index INTEGER DEFAULT 0',
+          );
         }
       },
     );
@@ -80,7 +95,8 @@ class AppDatabase {
       price REAL NOT NULL DEFAULT 0,
       min_threshold REAL NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
+      updated_at INTEGER NOT NULL,
+      category_id TEXT
     )''',
     'CREATE INDEX IF NOT EXISTS idx_materials_name ON materials(name)',
     '''CREATE TABLE IF NOT EXISTS products (
@@ -89,7 +105,8 @@ class AppDatabase {
       description TEXT NOT NULL DEFAULT '',
       sale_price REAL NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
+      updated_at INTEGER NOT NULL,
+      category_id TEXT
     )''',
     '''CREATE TABLE IF NOT EXISTS components (
       id TEXT PRIMARY KEY,
@@ -140,14 +157,183 @@ class AppDatabase {
     )''',
   ];
 
+  /// Дополнительные таблицы для версии 2.
+  static const List<String> _schemaV2 = [
+    '''CREATE TABLE IF NOT EXISTS material_categories (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    )''',
+    'CREATE INDEX IF NOT EXISTS idx_material_categories_name ON material_categories(name)',
+    '''CREATE TABLE IF NOT EXISTS product_categories (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      parent_id TEXT,
+      level INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      FOREIGN KEY (parent_id) REFERENCES product_categories(id) ON DELETE CASCADE
+    )''',
+    'CREATE INDEX IF NOT EXISTS idx_product_categories_parent ON product_categories(parent_id)',
+    'CREATE INDEX IF NOT EXISTS idx_product_categories_level ON product_categories(level)',
+    '''CREATE TABLE IF NOT EXISTS order_items (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      product_id TEXT,
+      quantity INTEGER NOT NULL DEFAULT 1,
+      note TEXT NOT NULL DEFAULT '',
+      is_paid INTEGER NOT NULL DEFAULT 0,
+      is_shipping INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    )''',
+    'CREATE INDEX IF NOT EXISTS idx_order_items_shipping ON order_items(is_shipping)',
+    'CREATE INDEX IF NOT EXISTS idx_order_items_created ON order_items(created_at)',
+  ];
+
+  // ---------------------------------------------------------------- категории материалов
+  Future<List<MaterialCategory>> getMaterialCategories() async {
+    final rows = await (await database).query(
+      'material_categories',
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+    return rows.map(MaterialCategory.fromMap).toList(growable: false);
+  }
+
+  Future<MaterialCategory?> getMaterialCategory(String id) async {
+    final rows = await (await database).query(
+      'material_categories',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return MaterialCategory.fromMap(rows.first);
+  }
+
+  Future<void> insertMaterialCategory(MaterialCategory item) async {
+    await (await database).insert('material_categories', item.toMap());
+  }
+
+  Future<void> updateMaterialCategory(MaterialCategory item) async {
+    await (await database).update(
+      'material_categories',
+      item.toMap(),
+      where: 'id = ?',
+      whereArgs: [item.id],
+    );
+  }
+
+  Future<void> deleteMaterialCategory(String id) async {
+    // При удалении категории материалы не удаляются — просто обнуляем ссылку.
+    await (await database).update(
+      'materials',
+      {'category_id': null},
+      where: 'category_id = ?',
+      whereArgs: [id],
+    );
+    await (await database).delete(
+      'material_categories',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  // ---------------------------------------------------------------- категории каталога (дерево)
+  Future<List<ProductCategory>> getProductCategories() async {
+    final rows = await (await database).query(
+      'product_categories',
+      orderBy: 'level ASC, name COLLATE NOCASE ASC',
+    );
+    return rows.map(ProductCategory.fromMap).toList(growable: false);
+  }
+
+  /// Категории указанного уровня (0 = корень, 1 = подкатегория, 2 = под-подкатегория).
+  Future<List<ProductCategory>> getProductCategoriesByLevel(int level) async {
+    final rows = await (await database).query(
+      'product_categories',
+      where: 'level = ?',
+      whereArgs: [level],
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+    return rows.map(ProductCategory.fromMap).toList(growable: false);
+  }
+
+  /// Подкатегории указанного родителя.
+  Future<List<ProductCategory>> getProductSubcategories(String parentId) async {
+    final rows = await (await database).query(
+      'product_categories',
+      where: 'parent_id = ?',
+      whereArgs: [parentId],
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+    return rows.map(ProductCategory.fromMap).toList(growable: false);
+  }
+
+  Future<ProductCategory?> getProductCategory(String id) async {
+    final rows = await (await database).query(
+      'product_categories',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return ProductCategory.fromMap(rows.first);
+  }
+
+  Future<void> insertProductCategory(ProductCategory item) async {
+    await (await database).insert('product_categories', item.toMap());
+  }
+
+  Future<void> updateProductCategory(ProductCategory item) async {
+    await (await database).update(
+      'product_categories',
+      item.toMap(),
+      where: 'id = ?',
+      whereArgs: [item.id],
+    );
+  }
+
+  Future<void> deleteProductCategory(String id) async {
+    // Удаляем категорию и все дочерние (внешний ключ с ON DELETE CASCADE).
+    // Ссылки из продуктов на удалённую категорию обнуляем.
+    await (await database).update(
+      'products',
+      {'category_id': null},
+      where: 'category_id = ?',
+      whereArgs: [id],
+    );
+    await (await database).delete(
+      'product_categories',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
   // ---------------------------------------------------------------- материалы
-  Future<List<MaterialItem>> getMaterials() async {
-    final rows = await (await database).query('materials', orderBy: 'name COLLATE NOCASE ASC');
+  Future<List<MaterialItem>> getMaterials({String? categoryId}) async {
+    final db = await database;
+    if (categoryId == null) {
+      final rows = await db.query(
+        'materials',
+        orderBy: 'name COLLATE NOCASE ASC',
+      );
+      return rows.map(MaterialItem.fromMap).toList(growable: false);
+    }
+    final rows = await db.query(
+      'materials',
+      where: 'category_id = ?',
+      whereArgs: [categoryId],
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
     return rows.map(MaterialItem.fromMap).toList(growable: false);
   }
 
   Future<MaterialItem?> getMaterial(String id) async {
-    final rows = await (await database).query('materials', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows = await (await database).query(
+      'materials',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
     if (rows.isEmpty) return null;
     return MaterialItem.fromMap(rows.first);
   }
@@ -166,7 +352,11 @@ class AppDatabase {
   }
 
   Future<void> deleteMaterial(String id) async {
-    await (await database).delete('materials', where: 'id = ?', whereArgs: [id]);
+    await (await database).delete(
+      'materials',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   /// Изменение остатка на delta (плюс или минус).
@@ -188,45 +378,116 @@ class AppDatabase {
   }
 
   // ---------------------------------------------------------------- изделия
-  Future<List<Product>> getProducts() async {
+  Future<List<Product>> getProducts({String? categoryId}) async {
     final db = await database;
     final materialMap = {for (final m in await getMaterials()) m.id: m};
-    final productRows = await db.query('products', orderBy: 'created_at DESC');
-    final componentRows = await db.query('components', orderBy: 'sort_order ASC');
-    final photoRows = await db.query('photos', orderBy: 'sort_order ASC');
-
-    final componentsByProduct = <String, List<ProductComponent>>{};
-    for (final row in componentRows) {
-      final c = ProductComponent.fromMap(row);
-      final material = materialMap[c.materialId];
-      final actual = material == null
-          ? c
-          : c.copyWith(
-              price: material.price,
-              materialName: material.name,
-              unit: material.unit,
-            );
-      (componentsByProduct[row['product_id'] as String] ??= []).add(actual);
-    }
-
-    final photosByProduct = <String, List<String>>{};
-    for (final row in photoRows) {
-      (photosByProduct[row['product_id'] as String] ??= []).add(row['file_name'] as String);
-    }
-
-    return productRows.map((row) {
-      final id = row['id'] as String;
-      return Product(
-        id: id,
-        name: row['name'] as String,
-        description: (row['description'] as String?) ?? '',
-        salePrice: (row['sale_price'] as num?)?.toDouble() ?? 0,
-        photos: photosByProduct[id] ?? const [],
-        components: componentsByProduct[id] ?? const [],
-        createdAt: DateTime.fromMillisecondsSinceEpoch((row['created_at'] as num?)?.toInt() ?? 0),
-        updatedAt: DateTime.fromMillisecondsSinceEpoch((row['updated_at'] as num?)?.toInt() ?? 0),
+    if (categoryId == null) {
+      final productRows = await db.query(
+        'products',
+        orderBy: 'created_at DESC',
       );
-    }).toList(growable: false);
+      final componentRows = await db.query(
+        'components',
+        orderBy: 'sort_order ASC',
+      );
+      final photoRows = await db.query('photos', orderBy: 'sort_order ASC');
+
+      final componentsByProduct = <String, List<ProductComponent>>{};
+      for (final row in componentRows) {
+        final c = ProductComponent.fromMap(row);
+        final material = materialMap[c.materialId];
+        final actual = material == null
+            ? c
+            : c.copyWith(
+                price: material.price,
+                materialName: material.name,
+                unit: material.unit,
+              );
+        (componentsByProduct[row['product_id'] as String] ??= []).add(actual);
+      }
+
+      final photosByProduct = <String, List<String>>{};
+      for (final row in photoRows) {
+        (photosByProduct[row['product_id'] as String] ??= []).add(
+          row['file_name'] as String,
+        );
+      }
+
+      return productRows
+          .map((row) {
+            final id = row['id'] as String;
+            return Product(
+              id: id,
+              name: row['name'] as String,
+              description: (row['description'] as String?) ?? '',
+              salePrice: (row['sale_price'] as num?)?.toDouble() ?? 0,
+              photos: photosByProduct[id] ?? const [],
+              components: componentsByProduct[id] ?? const [],
+              createdAt: DateTime.fromMillisecondsSinceEpoch(
+                (row['created_at'] as num?)?.toInt() ?? 0,
+              ),
+              updatedAt: DateTime.fromMillisecondsSinceEpoch(
+                (row['updated_at'] as num?)?.toInt() ?? 0,
+              ),
+              categoryId: row['category_id'] as String?,
+            );
+          })
+          .toList(growable: false);
+    } else {
+      final productRows = await db.query(
+        'products',
+        where: 'category_id = ?',
+        whereArgs: [categoryId],
+        orderBy: 'created_at DESC',
+      );
+      final componentRows = await db.query(
+        'components',
+        orderBy: 'sort_order ASC',
+      );
+      final photoRows = await db.query('photos', orderBy: 'sort_order ASC');
+
+      final componentsByProduct = <String, List<ProductComponent>>{};
+      for (final row in componentRows) {
+        final c = ProductComponent.fromMap(row);
+        final material = materialMap[c.materialId];
+        final actual = material == null
+            ? c
+            : c.copyWith(
+                price: material.price,
+                materialName: material.name,
+                unit: material.unit,
+              );
+        (componentsByProduct[row['product_id'] as String] ??= []).add(actual);
+      }
+
+      final photosByProduct = <String, List<String>>{};
+      for (final row in photoRows) {
+        (photosByProduct[row['product_id'] as String] ??= []).add(
+          row['file_name'] as String,
+        );
+      }
+
+      return productRows
+          .map((row) {
+            final id = row['id'] as String;
+            return Product(
+              id: id,
+              name: row['name'] as String,
+              description: (row['description'] as String?) ?? '',
+              salePrice: (row['sale_price'] as num?)?.toDouble() ?? 0,
+              photos: photosByProduct[id] ?? const [],
+              components: componentsByProduct[id] ?? const [],
+              createdAt: DateTime.fromMillisecondsSinceEpoch(
+                (row['created_at'] as num?)?.toInt() ?? 0,
+              ),
+              updatedAt: DateTime.fromMillisecondsSinceEpoch(
+                (row['updated_at'] as num?)?.toInt() ?? 0,
+              ),
+              categoryId: row['category_id'] as String?,
+            );
+          })
+          .toList(growable: false);
+    }
   }
 
   Future<Product?> getProduct(String id) async {
@@ -241,20 +502,38 @@ class AppDatabase {
   Future<void> saveProduct(Product product) async {
     final db = await database;
     await db.transaction((tx) async {
-      final existing = await tx.query('products', where: 'id = ?', whereArgs: [product.id], limit: 1);
+      final existing = await tx.query(
+        'products',
+        where: 'id = ?',
+        whereArgs: [product.id],
+        limit: 1,
+      );
       if (existing.isEmpty) {
         await tx.insert('products', product.toMap());
       } else {
-        await tx.update('products', product.toMap(), where: 'id = ?', whereArgs: [product.id]);
+        await tx.update(
+          'products',
+          product.toMap(),
+          where: 'id = ?',
+          whereArgs: [product.id],
+        );
       }
-      await tx.delete('components', where: 'product_id = ?', whereArgs: [product.id]);
+      await tx.delete(
+        'components',
+        where: 'product_id = ?',
+        whereArgs: [product.id],
+      );
       for (var i = 0; i < product.components.length; i++) {
         await tx.insert(
           'components',
           product.components[i].toMap(productId: product.id, order: i),
         );
       }
-      await tx.delete('photos', where: 'product_id = ?', whereArgs: [product.id]);
+      await tx.delete(
+        'photos',
+        where: 'product_id = ?',
+        whereArgs: [product.id],
+      );
       for (var i = 0; i < product.photos.length; i++) {
         await tx.insert('photos', {
           'id': newId(),
@@ -273,15 +552,25 @@ class AppDatabase {
   // ---------------------------------------------------------------- история
   Future<List<ProductionRecord>> getRecords() async {
     final db = await database;
-    final recordRows = await db.query('production_records', orderBy: 'created_at DESC');
+    final recordRows = await db.query(
+      'production_records',
+      orderBy: 'created_at DESC',
+    );
     final consumptionRows = await db.query('production_consumption');
 
     final byRecord = <String, List<ConsumptionItem>>{};
     for (final row in consumptionRows) {
-      (byRecord[row['record_id'] as String] ??= []).add(ConsumptionItem.fromMap(row));
+      (byRecord[row['record_id'] as String] ??= []).add(
+        ConsumptionItem.fromMap(row),
+      );
     }
     return recordRows
-        .map((row) => ProductionRecord.fromMap(row, byRecord[row['id'] as String] ?? const []))
+        .map(
+          (row) => ProductionRecord.fromMap(
+            row,
+            byRecord[row['id'] as String] ?? const [],
+          ),
+        )
         .toList(growable: false);
   }
 
@@ -308,15 +597,17 @@ class AppDatabase {
         final used = component.quantity * quantity;
         final amount = used * price;
         cost += amount;
-        items.add(ConsumptionItem(
-          id: newId(),
-          materialId: component.materialId,
-          materialName: material?.name ?? component.materialName,
-          quantity: used,
-          unit: material?.unit ?? component.unit,
-          price: price,
-          amount: amount,
-        ));
+        items.add(
+          ConsumptionItem(
+            id: newId(),
+            materialId: component.materialId,
+            materialName: material?.name ?? component.materialName,
+            quantity: used,
+            unit: material?.unit ?? component.unit,
+            price: price,
+            amount: amount,
+          ),
+        );
         if (material != null) {
           deductionByMaterial[material.id] =
               (deductionByMaterial[material.id] ?? 0) + used;
@@ -353,39 +644,114 @@ class AppDatabase {
       );
       await tx.insert('production_records', record.toMap());
       for (final item in items) {
-        await tx.insert('production_consumption', item.toMap(recordId: record.id));
+        await tx.insert(
+          'production_consumption',
+          item.toMap(recordId: record.id),
+        );
       }
     });
 
     return ProductionResult(record: record, lowStockNames: lowNames.toList());
   }
 
+  // ---------------------------------------------------------------- заказы (В заказе / На отправку)
+  Future<List<OrderItem>> getOrderItems({bool? isShipping}) async {
+    final db = await database;
+    if (isShipping == null) {
+      final rows = await db.query('order_items', orderBy: 'created_at DESC');
+      return rows.map(OrderItem.fromMap).toList(growable: false);
+    }
+    final rows = await db.query(
+      'order_items',
+      where: 'is_shipping = ?',
+      whereArgs: [isShipping ? 1 : 0],
+      orderBy: 'created_at DESC',
+    );
+    return rows.map(OrderItem.fromMap).toList(growable: false);
+  }
+
+  Future<OrderItem?> getOrderItem(String id) async {
+    final rows = await (await database).query(
+      'order_items',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return OrderItem.fromMap(rows.first);
+  }
+
+  Future<void> insertOrderItem(OrderItem item) async {
+    await (await database).insert('order_items', item.toMap());
+  }
+
+  Future<void> updateOrderItem(OrderItem item) async {
+    await (await database).update(
+      'order_items',
+      item.toMap(),
+      where: 'id = ?',
+      whereArgs: [item.id],
+    );
+  }
+
+  Future<void> deleteOrderItem(String id) async {
+    await (await database).delete(
+      'order_items',
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
+  /// Переместить позицию между разделами «В заказе» и «На отправку».
+  Future<void> moveOrderItem(String id, bool isShipping) async {
+    await (await database).update(
+      'order_items',
+      {'is_shipping': isShipping ? 1 : 0},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
   // ---------------------------------------------------------------- настройки
   Future<AppSettings> getSettings() async {
     final rows = await (await database).query('app_settings');
-    final values = {for (final row in rows) row['key'] as String: row['value'] as String};
+    final values = {
+      for (final row in rows) row['key'] as String: row['value'] as String,
+    };
     final kind = RingtoneKind.values.firstWhere(
       (k) => k.name == values['ringtone'],
       orElse: () => RingtoneKind.alarm,
     );
-    return AppSettings(ringtone: kind, soundFile: values['sound_file']);
+    return AppSettings(
+      ringtone: kind,
+      soundFile: values['sound_file'],
+      themeIndex: (values['theme_index'] == null)
+          ? 0
+          : int.tryParse(values['theme_index']!) ?? 0,
+    );
   }
 
   Future<void> saveSettings(AppSettings settings) async {
     final db = await database;
-    await db.insert(
-      'app_settings',
-      {'key': 'ringtone', 'value': settings.ringtone.name},
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
+    await db.insert('app_settings', {
+      'key': 'ringtone',
+      'value': settings.ringtone.name,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
     if (settings.soundFile == null) {
-      await db.delete('app_settings', where: 'key = ?', whereArgs: ['sound_file']);
-    } else {
-      await db.insert(
+      await db.delete(
         'app_settings',
-        {'key': 'sound_file', 'value': settings.soundFile!},
-        conflictAlgorithm: ConflictAlgorithm.replace,
+        where: 'key = ?',
+        whereArgs: ['sound_file'],
       );
+    } else {
+      await db.insert('app_settings', {
+        'key': 'sound_file',
+        'value': settings.soundFile!,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
+    await db.insert('app_settings', {
+      'key': 'theme_index',
+      'value': settings.themeIndex.toString(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }

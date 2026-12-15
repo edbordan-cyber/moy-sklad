@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
 import '../models/product.dart';
+import '../models/product_category.dart';
 import '../services/photo_service.dart';
+import '../theme.dart';
 import '../utils.dart';
 import 'photo_carousel.dart';
 import 'product_helpers.dart';
@@ -30,6 +32,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
   final _salePrice = TextEditingController();
   final List<TextEditingController> _quantities = [];
   final Set<String> _newPhotos = {};
+  String? _selectedCategoryId;
 
   late Product _draft;
   bool _saved = false;
@@ -39,10 +42,12 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
   void initState() {
     super.initState();
     final original = widget.product;
-    _draft = original ?? Product.create(name: '', description: '', salePrice: 0);
+    _draft =
+        original ?? Product.create(name: '', description: '', salePrice: 0);
     _name.text = _draft.name;
     _description.text = _draft.description;
     _salePrice.text = original == null ? '' : fmt(_draft.salePrice);
+    _selectedCategoryId = _draft.categoryId;
     _syncControllers();
   }
 
@@ -84,7 +89,8 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
   double _cost(AppStore store) {
     var total = 0.0;
     for (final component in _componentsWithFields()) {
-      final price = store.materialById(component.materialId)?.price ?? component.price;
+      final price =
+          store.materialById(component.materialId)?.price ?? component.price;
       total += component.quantity * price;
     }
     return total;
@@ -114,7 +120,9 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
       }
       if (names.isEmpty) return;
       if (!mounted) return;
-      setState(() => _draft = _draft.copyWith(photos: [..._draft.photos, ...names]));
+      setState(
+        () => _draft = _draft.copyWith(photos: [..._draft.photos, ...names]),
+      );
     } catch (e) {
       _message('Не удалось добавить фото: $e');
     }
@@ -153,7 +161,8 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
 
   void _removeComponent(int index) {
     setState(() {
-      final components = List<ProductComponent>.from(_draft.components)..removeAt(index);
+      final components = List<ProductComponent>.from(_draft.components)
+        ..removeAt(index);
       _draft = _draft.copyWith(components: components);
     });
     _syncControllers();
@@ -165,7 +174,10 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
     final quantity = parseDouble(_quantities[index].text) ?? 1;
     setState(() {
       final components = List<ProductComponent>.from(_draft.components);
-      components[index] = ProductComponent.create(material: material, quantity: quantity);
+      components[index] = ProductComponent.create(
+        material: material,
+        quantity: quantity,
+      );
       _draft = _draft.copyWith(components: components);
     });
     _syncControllers();
@@ -192,6 +204,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
       salePrice: parseDouble(_salePrice.text) ?? 0,
       photos: _draft.photos,
       components: components,
+      categoryId: _selectedCategoryId,
     );
 
     setState(() => _busy = true);
@@ -221,224 +234,309 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
     if (mounted) Navigator.pop(context, _saved);
   }
 
-  @override
-  Widget build(BuildContext context) => PopScope(
-        canPop: false,
-        onPopInvokedWithResult: _onPop,
-        child: Consumer<AppStore>(
-          builder: (context, store, _) {
-            final cost = _cost(store);
-            final sale = parseDouble(_salePrice.text) ?? 0;
-            final profit = sale - cost;
-            final shortages = _shortages(store);
-
-            return Scaffold(
-              appBar: AppBar(
-                title: Text(widget.product == null ? 'Новое изделие' : 'Редактирование изделия'),
+  Widget _categoryDropdown(AppStore store) {
+    final cats = store.productCategories;
+    // Show only root categories (level 0) for top-level selection, or allow any
+    return DropdownButtonFormField<String?>(
+      initialValue: _selectedCategoryId,
+      decoration: const InputDecoration(
+        labelText: 'Раздел каталога',
+        hintText: 'Без раздела',
+      ),
+      items: [
+        const DropdownMenuItem<String?>(
+          value: null,
+          child: Text('Без раздела'),
+        ),
+        ...cats
+            .where((c) => c.level == 0)
+            .map(
+              (c) => DropdownMenuItem<String?>(
+                value: c.id,
+                child: Text('${c.name} (уровень 0)'),
               ),
-              body: Form(
-                key: _formKey,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      TextFormField(
-                        controller: _name,
-                        decoration: const InputDecoration(labelText: 'Название модели'),
-                        validator: (value) => (value ?? '').trim().isEmpty ? 'Введите название' : null,
+            ),
+        ...cats
+            .where((c) => c.level == 1)
+            .map(
+              (c) => DropdownMenuItem<String?>(
+                value: c.id,
+                child: Text('  └ ${c.name} (уровень 1)'),
+              ),
+            ),
+        ...cats
+            .where((c) => c.level == 2)
+            .map(
+              (c) => DropdownMenuItem<String?>(
+                value: c.id,
+                child: Text('    └─ ${c.name} (уровень 2)'),
+              ),
+            ),
+      ],
+      onChanged: (value) => setState(() => _selectedCategoryId = value),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _onPop,
+      child: Consumer<AppStore>(
+        builder: (context, store, _) {
+          final cost = _cost(store);
+          final sale = parseDouble(_salePrice.text) ?? 0;
+          final profit = sale - cost;
+          final shortages = _shortages(store);
+          final themeKind = AppThemeKind
+              .values[store.settings.themeIndex % AppThemeKind.values.length];
+
+          return Scaffold(
+            appBar: AppBar(
+              title: Text(
+                widget.product == null
+                    ? 'Новое изделие'
+                    : 'Редактирование изделия',
+              ),
+            ),
+            body: Form(
+              key: _formKey,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextFormField(
+                      controller: _name,
+                      decoration: const InputDecoration(
+                        labelText: 'Название модели',
                       ),
-                      const SizedBox(height: 14),
-                      TextFormField(
-                        controller: _description,
-                        maxLines: 3,
-                        decoration: const InputDecoration(labelText: 'Описание'),
-                      ),
-                      const SizedBox(height: 14),
-                      NumberField(
-                        controller: _salePrice,
-                        label: 'Цена продажи',
-                        suffix: '₽',
-                        onChanged: (_) => setState(() {}),
-                      ),
-                      const SizedBox(height: 24),
-                      const SectionTitle('Фотографии (до 10)'),
-                      const SizedBox(height: 10),
-                      PhotoCarousel(
-                        photos: _draft.photos,
-                        onRemove: _removePhoto,
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _addPhotos(ImageSource.gallery),
-                              icon: const Icon(Icons.photo_library_outlined),
-                              label: const Text('Галерея'),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () => _addPhotos(ImageSource.camera),
-                              icon: const Icon(Icons.photo_camera_outlined),
-                              label: const Text('Камера'),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-                      Row(
-                        children: [
-                          const Expanded(child: SectionTitle('Компоненты (до 10)')),
-                          IconButton(
-                            onPressed: () => _addComponent(store),
-                            tooltip: 'Добавить компонент',
-                            icon: const Icon(Icons.add_circle_outline),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      if (_draft.components.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            'Компоненты не добавлены. Нажмите «+», чтобы выбрать материал со склада.',
-                            style: TextStyle(color: Colors.white60),
+                      validator: (value) => (value ?? '').trim().isEmpty
+                          ? 'Введите название'
+                          : null,
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _description,
+                      maxLines: 3,
+                      decoration: const InputDecoration(labelText: 'Описание'),
+                    ),
+                    const SizedBox(height: 14),
+                    _categoryDropdown(store),
+                    const SizedBox(height: 14),
+                    NumberField(
+                      controller: _salePrice,
+                      label: 'Цена продажи',
+                      suffix: '₽',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 24),
+                    const SectionTitle('Фотографии (до 10)'),
+                    const SizedBox(height: 10),
+                    PhotoCarousel(
+                      photos: _draft.photos,
+                      onRemove: _removePhoto,
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _addPhotos(ImageSource.gallery),
+                            icon: const Icon(Icons.photo_library_outlined),
+                            label: const Text('Галерея'),
                           ),
                         ),
-                      ...List.generate(_draft.components.length, (index) {
-                        final component = _draft.components[index];
-                        final material = store.materialById(component.materialId);
-                        final price = material?.price ?? component.price;
-                        final quantity = parseDouble(_quantities[index].text) ?? component.quantity;
-                        final short = material != null && quantity > material.stock;
-                        return Card(
-                          color: short ? const Color(0xFF3A171B) : const Color(0xFF172126),
-                          margin: const EdgeInsets.only(bottom: 10),
-                          child: Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: DropdownButtonFormField<String>(
-                                        key: ValueKey('component_${component.id}'),
-                                        initialValue: component.materialId,
-                                        isExpanded: true,
-                                        decoration: const InputDecoration(labelText: 'Материал'),
-                                        items: store.materials.map((materialItem) {
-                                          return DropdownMenuItem<String>(
-                                            value: materialItem.id,
-                                            child: Text(
-                                              '${materialItem.name} (${fmt(materialItem.stock)} ${materialItem.unit})',
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          );
-                                        }).toList(),
-                                        onChanged: (value) {
-                                          if (value != null) _changeMaterial(index, value, store);
-                                        },
-                                      ),
-                                    ),
-                                    IconButton(
-                                      onPressed: () => _removeComponent(index),
-                                      tooltip: 'Убрать компонент',
-                                      icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                NumberField(
-                                  controller: _quantities[index],
-                                  label: 'Расход на 1 изделие',
-                                  suffix: material?.unit ?? component.unit,
-                                  onChanged: (_) => setState(() {}),
-                                ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  'Цена: ${money(price)}  •  Сумма: ${money(quantity * price)}',
-                                  style: const TextStyle(color: Colors.white70, fontSize: 13),
-                                ),
-                                if (short)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Text(
-                                      'Нехватка: нужно ${fmt(quantity)} ${material!.unit}, '
-                                      'на складе ${fmt(material.stock)} ${material.unit} '
-                                      '(не хватает ${fmt(quantity - material.stock)})',
-                                      style: const TextStyle(color: Colors.redAccent, fontSize: 13),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }),
-                      FilledButton.icon(
-                        onPressed: () => _addComponent(store),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Добавить компонент'),
-                      ),
-                      if (shortages.isNotEmpty) ...[
-                        const SizedBox(height: 12),
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF421A1E),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            'Внимание! Нехватка материалов:\n'
-                            '${shortages.map((s) => '• ${s.materialName}: нужно ${fmt(s.needed)} ${s.unit}, есть ${fmt(s.available)} ${s.unit}').join('\n')}',
-                            style: const TextStyle(color: Colors.redAccent),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () => _addPhotos(ImageSource.camera),
+                            icon: const Icon(Icons.photo_camera_outlined),
+                            label: const Text('Камера'),
                           ),
                         ),
                       ],
-                      const SizedBox(height: 24),
-                      const SectionTitle('Автоматический расчёт'),
-                      const SizedBox(height: 10),
-                      Card(
-                        color: const Color(0xFF172126),
+                    ),
+                    const SizedBox(height: 24),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: SectionTitle('Компоненты (до 10)'),
+                        ),
+                        IconButton(
+                          onPressed: () => _addComponent(store),
+                          tooltip: 'Добавить компонент',
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (_draft.components.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'Компоненты не добавлены. Нажмите «+», чтобы выбрать материал со склада.',
+                          style: TextStyle(color: Colors.white60),
+                        ),
+                      ),
+                    ...List.generate(_draft.components.length, (index) {
+                      final component = _draft.components[index];
+                      final material = store.materialById(component.materialId);
+                      final price = material?.price ?? component.price;
+                      final quantity =
+                          parseDouble(_quantities[index].text) ??
+                          component.quantity;
+                      final short =
+                          material != null && quantity > material.stock;
+                      return Card(
+                        color: short
+                            ? const Color(0xFF3A171B)
+                            : AppThemeCard.color(themeKind),
+                        margin: const EdgeInsets.only(bottom: 10),
                         child: Padding(
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.all(12),
                           child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              _CalcRow(label: 'Себестоимость', value: money(cost)),
-                              _CalcRow(label: 'Цена продажи', value: money(sale)),
-                              const Divider(),
-                              _CalcRow(
-                                label: 'Чистая прибыль',
-                                value: money(profit),
-                                valueColor: profit >= 0 ? Colors.greenAccent : Colors.redAccent,
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: DropdownButtonFormField<String>(
+                                      key: ValueKey(
+                                        'component_${component.id}',
+                                      ),
+                                      initialValue: component.materialId,
+                                      isExpanded: true,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Материал',
+                                      ),
+                                      items: store.materials.map((
+                                        materialItem,
+                                      ) {
+                                        return DropdownMenuItem<String>(
+                                          value: materialItem.id,
+                                          child: Text(
+                                            '${materialItem.name} (${fmt(materialItem.stock)} ${materialItem.unit})',
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        );
+                                      }).toList(),
+                                      onChanged: (value) {
+                                        if (value != null)
+                                          _changeMaterial(index, value, store);
+                                      },
+                                    ),
+                                  ),
+                                  IconButton(
+                                    onPressed: () => _removeComponent(index),
+                                    tooltip: 'Убрать компонент',
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      color: Colors.redAccent,
+                                    ),
+                                  ),
+                                ],
                               ),
+                              const SizedBox(height: 12),
+                              NumberField(
+                                controller: _quantities[index],
+                                label: 'Расход на 1 изделие',
+                                suffix: material?.unit ?? component.unit,
+                                onChanged: (_) => setState(() {}),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Цена: ${money(price)}  •  Сумма: ${money(quantity * price)}',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              if (short)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Text(
+                                    'Нехватка: нужно ${fmt(quantity)} ${material!.unit}, '
+                                    'на складе ${fmt(material.stock)} ${material.unit} '
+                                    '(не хватает ${fmt(quantity - material.stock)})',
+                                    style: const TextStyle(
+                                      color: Colors.redAccent,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      FilledButton.icon(
-                        onPressed: _busy ? null : () => _save(store),
-                        icon: _busy
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.save_outlined),
-                        label: const Text('Сохранить изделие'),
+                      );
+                    }),
+                    FilledButton.tonal(
+                      onPressed: () => _addComponent(store),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Добавить компонент'),
+                    ),
+                    if (shortages.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF421A1E),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          'Внимание! Нехватка материалов:\n'
+                          '${shortages.map((s) => '• ${s.materialName}: нужно ${fmt(s.needed)} ${s.unit}, есть ${fmt(s.available)} ${s.unit}').join('\n')}',
+                          style: const TextStyle(color: Colors.redAccent),
+                        ),
                       ),
                     ],
-                  ),
+                    const SizedBox(height: 24),
+                    const SectionTitle('Автоматический расчёт'),
+                    const SizedBox(height: 10),
+                    Card(
+                      color: AppThemeCard.color(themeKind),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          children: [
+                            _CalcRow(
+                              label: 'Себестоимость',
+                              value: money(cost),
+                            ),
+                            _CalcRow(label: 'Цена продажи', value: money(sale)),
+                            const Divider(),
+                            _CalcRow(
+                              label: 'Чистая прибыль',
+                              value: money(profit),
+                              valueColor: profit >= 0
+                                  ? Colors.greenAccent
+                                  : Colors.redAccent,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      onPressed: _busy ? null : () => _save(store),
+                      icon: _busy
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.save_outlined),
+                      label: const Text('Сохранить изделие'),
+                    ),
+                  ],
                 ),
               ),
-            );
-          },
-        ),
-      );
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 class _CalcRow extends StatelessWidget {
@@ -450,20 +548,20 @@ class _CalcRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(label, style: const TextStyle(color: Colors.white70)),
-            Text(
-              value,
-              style: TextStyle(
-                color: valueColor ?? Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 16,
-              ),
-            ),
-          ],
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(label, style: const TextStyle(color: Colors.white70)),
+        Text(
+          value,
+          style: TextStyle(
+            color: valueColor ?? Colors.white,
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
+          ),
         ),
-      );
+      ],
+    ),
+  );
 }

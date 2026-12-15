@@ -12,21 +12,21 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
-        children: [
-          Expanded(
-            child: Text(
-              text.toUpperCase(),
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.1,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
+    children: [
+      Expanded(
+        child: Text(
+          text.toUpperCase(),
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.1,
+            color: Theme.of(context).colorScheme.primary,
           ),
-          if (trailing != null) trailing!,
-        ],
-      );
+        ),
+      ),
+      if (trailing != null) trailing!,
+    ],
+  );
 }
 
 class EmptyState extends StatelessWidget {
@@ -47,26 +47,42 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 72, color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5)),
-              const SizedBox(height: 16),
-              Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-              if (subtitle != null) ...[
-                const SizedBox(height: 8),
-                Text(subtitle!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60)),
-              ],
-              if (actionLabel != null && onAction != null) ...[
-                const SizedBox(height: 20),
-                FilledButton.icon(onPressed: onAction, icon: const Icon(Icons.add), label: Text(actionLabel!)),
-              ],
-            ],
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            size: 72,
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.5),
           ),
-        ),
-      );
+          const SizedBox(height: 16),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              subtitle!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white60),
+            ),
+          ],
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: onAction,
+              icon: const Icon(Icons.add),
+              label: Text(actionLabel!),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
 }
 
 class NumberField extends StatelessWidget {
@@ -91,27 +107,31 @@ class NumberField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextFormField(
-        controller: controller,
-        autofocus: autofocus,
-        onChanged: onChanged,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-        inputFormatters: [
-          FilteringTextInputFormatter.allow(
-            RegExp(allowNegative ? r'[0-9,.\-]' : r'[0-9,.]'),
-          ),
-        ],
-        decoration: InputDecoration(
-          labelText: label,
-          suffixText: suffix,
-          helperText: helperText,
-        ),
-        validator: (value) {
-          final number = parseDouble(value ?? '');
-          if (number == null) return 'Введите число';
-          if (!allowNegative && number < 0) return 'Значение не может быть отрицательным';
-          return null;
-        },
-      );
+    controller: controller,
+    autofocus: autofocus,
+    onChanged: onChanged,
+    keyboardType: const TextInputType.numberWithOptions(
+      decimal: true,
+      signed: true,
+    ),
+    inputFormatters: [
+      FilteringTextInputFormatter.allow(
+        RegExp(allowNegative ? r'[0-9,.\-]' : r'[0-9,.]'),
+      ),
+    ],
+    decoration: InputDecoration(
+      labelText: label,
+      suffixText: suffix,
+      helperText: helperText,
+    ),
+    validator: (value) {
+      final number = parseDouble(value ?? '');
+      if (number == null) return 'Введите число';
+      if (!allowNegative && number < 0)
+        return 'Значение не может быть отрицательным';
+      return null;
+    },
+  );
 }
 
 Future<bool> confirmAction(
@@ -127,9 +147,14 @@ Future<bool> confirmAction(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Отмена')),
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text('Отмена'),
+        ),
         FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: danger ? Colors.red : null),
+          style: FilledButton.styleFrom(
+            backgroundColor: danger ? Colors.red : null,
+          ),
           onPressed: () => Navigator.pop(dialogContext, true),
           child: Text(confirmLabel),
         ),
@@ -154,16 +179,17 @@ class StoredImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
-        future: PhotoService.instance.photoFile(fileName),
-        builder: (context, snapshot) {
-          if (!snapshot.hasData) {
-            return placeholder ?? Container(color: const Color(0xFF263238));
-          }
-          return Image.file(
-            snapshot.data!,
-            fit: fit,
-            errorBuilder: (_, __, ___) => placeholder ?? const Icon(Icons.broken_image),
-          );
-        },
+    future: PhotoService.instance.photoFile(fileName),
+    builder: (context, snapshot) {
+      if (!snapshot.hasData) {
+        return placeholder ?? Container(color: const Color(0xFF263238));
+      }
+      return Image.file(
+        snapshot.data!,
+        fit: fit,
+        errorBuilder: (_, __, ___) =>
+            placeholder ?? const Icon(Icons.broken_image),
       );
+    },
+  );
 }

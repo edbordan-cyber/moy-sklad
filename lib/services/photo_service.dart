@@ -97,13 +97,16 @@ class PhotoService {
   }
 
   Future<XFile?> pickFromCamera() => _picker.pickImage(
-        source: ImageSource.camera,
-        imageQuality: 85,
-        maxWidth: 2400,
-      );
+    source: ImageSource.camera,
+    imageQuality: 85,
+    maxWidth: 2400,
+  );
 
   Future<List<XFile>> pickFromGallery() async {
-    final files = await _picker.pickMultiImage(imageQuality: 85, maxWidth: 2400);
+    final files = await _picker.pickMultiImage(
+      imageQuality: 85,
+      maxWidth: 2400,
+    );
     return files;
   }
 
