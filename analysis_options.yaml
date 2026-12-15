@@ -1,0 +1,9 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    prefer_const_constructors: ignore
+    prefer_const_declarations: ignore
+    unnecessary_this: ignore
+  exclude:
+    - "**/*.g.dart"

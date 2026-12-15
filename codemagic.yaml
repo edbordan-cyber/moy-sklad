@@ -1,0 +1,27 @@
+workflows:
+  android-apk:
+    name: Мой склад — Android APK
+    max_build_duration: 60
+    instance_type: linux_x2
+    environment:
+      flutter: 3.50.3
+    scripts:
+      - name: Создание Android-проекта
+        script: |
+          cp pubspec.yaml /tmp/moy_sklad_pubspec.yaml
+          cp lib/main.dart /tmp/moy_sklad_main.dart
+          flutter create --platforms=android --project-name=moy_sklad --org=com.antigem .
+          cp /tmp/moy_sklad_pubspec.yaml pubspec.yaml
+          cp /tmp/moy_sklad_main.dart lib/main.dart
+          cp android_custom/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/kotlin/com/antigem/moy_sklad
+          cp android_custom/MainActivity.kt android/app/src/main/kotlin/com/antigem/moy_sklad/MainActivity.kt
+          cp android_custom/DownloadChannel.kt android/app/src/main/kotlin/com/antigem/moy_sklad/DownloadChannel.kt
+      - name: Установка зависимостей
+        script: flutter pub get
+      - name: Анализ Dart
+        script: flutter analyze
+      - name: Сборка устанавливаемого APK
+        script: flutter build apk --debug
+    artifacts:
+      - build/app/outputs/flutter-apk/app-debug.apk
