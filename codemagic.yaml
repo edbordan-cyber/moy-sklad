@@ -19,15 +19,12 @@ workflows:
           cp android_custom/DownloadChannel.kt android/app/src/main/kotlin/com/antigem/moy_sklad/DownloadChannel.kt
       - name: Исправление compileSdk для плагинов
         script: |
-          python3 -c "
-import re, os
-p = 'android/app/build.gradle.kts'
-if os.path.exists(p):
-    c = open(p).read()
-    c = re.sub(r'compileSdk\s*=.*', 'compileSdk = 36', c)
-    c = re.sub(r'compileSdkVersion\s*=.*', 'compileSdkVersion = 36', c)
-    open(p, 'w').write(c)
-"
+          for f in android/app/build.gradle.kts android/app/build.gradle; do
+            if [ -f "$f" ]; then
+              sed -i '/compileSdk[[:space:]]*=/c\    compileSdk = 36' "$f"
+              sed -i '/compileSdkVersion[[:space:]]*=/c\        compileSdkVersion = 36' "$f"
+            fi
+          done
       - name: Установка зависимостей
         script: flutter pub get
       - name: Анализ Dart

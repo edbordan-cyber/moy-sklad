@@ -45,18 +45,14 @@ jobs:
       - name: Fix compileSdk for plugins
         shell: bash
         run: |
-          python3 -c "
-import re, os
-p = 'android/app/build.gradle.kts'
-if os.path.exists(p):
-    c = open(p).read()
-    c = re.sub(r'compileSdk\s*=.*', 'compileSdk = 36', c)
-    c = re.sub(r'compileSdkVersion\s*=.*', 'compileSdkVersion = 36', c)
-    open(p, 'w').write(c)
-    print('compileSdk patched')
-else:
-    print('WARNING: build.gradle.kts not found')
-"
+          for f in android/app/build.gradle.kts android/app/build.gradle; do
+            if [ -f "$f" ]; then
+              sed -i '/compileSdk[[:space:]]*=/c\    compileSdk = 36' "$f"
+              sed -i '/compileSdkVersion[[:space:]]*=/c\        compileSdkVersion = 36' "$f"
+              echo "Patched $f"
+              grep -n "compileSdk" "$f" | head -5 || true
+            fi
+          done
 
       - name: Install dependencies
         run: flutter pub get
