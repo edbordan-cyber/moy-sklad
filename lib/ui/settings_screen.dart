@@ -739,7 +739,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             settings.copyWith(shadow3d: value),
                           );
                         },
-                        secondary: Icon(Icons.shadow),
+                        secondary: const Icon(Icons.layers),
                         title: const Text('3D-рельеф и тени'),
                         subtitle: const Text(
                           'Многослойные тени, фаски и объём иконок и карточек',
@@ -1051,10 +1051,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
     final icons = [
       Icons.auto_awesome_outlined,
-      Icons.metal,
-      Icons.sunroof,
-      Icons.layers,
-      Icons.flatware,
+      Icons.medal,
+      Icons.home_filled,
+      Icons.layers_outlined,
+      Icons.crop_square,
     ];
     return GestureDetector(
       onTap: () async {
