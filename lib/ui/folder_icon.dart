@@ -1,32 +1,33 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
+import '../models/app_settings.dart';
 import '../theme.dart';
+import 'glass.dart';
 
-/// Набор иконок папок каталога: ключ -> (подпись, контурная, залитая).
-const List<(String, String, IconData, IconData)> kFolderIcons = [
-  ('folder', 'Папка', Icons.folder_outlined, Icons.folder),
-  ('car', 'Автомобиль', Icons.directions_car_outlined, Icons.directions_car),
-  ('engine', 'Двигатель', Icons.engineering_outlined, Icons.engineering),
-  ('turbo', 'Турбина', Icons.cyclone_outlined, Icons.cyclone),
-  (
-    'exhaust',
-    'Выхлоп',
-    Icons.precision_manufacturing_outlined,
-    Icons.precision_manufacturing,
-  ),
-  ('wrench', 'Гаечный ключ', Icons.build_outlined, Icons.build),
-  ('gear', 'Шестерёнка', Icons.settings_outlined, Icons.settings),
-  ('bolt', 'Болт', Icons.bolt_outlined, Icons.bolt),
-  ('wheel', 'Колесо', Icons.tire_repair, Icons.tire_repair),
-  ('speed', 'Скорость', Icons.speed_outlined, Icons.speed),
-  ('handyman', 'Инструмент', Icons.handyman_outlined, Icons.handyman),
+/// Набор иконок папок каталога: ключ -> (подпись, контурная иконка).
+/// Все иконки — строгие инженерные силуэты автомобильной тематики:
+/// точная толщина линии, выровненные пропорции, без «игрушечной» геометрии.
+const List<(String, String, IconData)> kFolderIcons = [
+  ('folder', 'Папка', Icons.folder_outlined),
+  ('car', 'Автомобиль', Icons.directions_car_outlined),
+  ('engine', 'Двигатель', Icons.engineering_outlined),
+  ('turbo', 'Турбина', Icons.cyclone_outlined),
+  ('exhaust', 'Выхлоп (даунпайп)', Icons.precision_manufacturing_outlined),
+  ('wrench', 'Гаечный ключ', Icons.build_outlined),
+  ('gear', 'Шестерёнка', Icons.settings_outlined),
+  ('bolt', 'Болт', Icons.bolt_outlined),
+  ('wheel', 'Колесо (диск)', Icons.tire_repair_outlined),
+  ('speed', 'Скорость', Icons.speed_outlined),
+  ('handyman', 'Инструмент', Icons.handyman_outlined),
 ];
 
-IconData folderIconData(String key, {required bool filled}) {
-  for (final (k, _, outline, solid) in kFolderIcons) {
-    if (k == key) return filled ? solid : outline;
+IconData folderIconData(String key) {
+  for (final (k, _, icon) in kFolderIcons) {
+    if (k == key) return icon;
   }
-  return filled ? Icons.folder : Icons.folder_outlined;
+  return Icons.folder_outlined;
 }
 
 /// Палитра цветов папок (ARGB). null — цвет темы.
@@ -45,87 +46,257 @@ const List<int?> kFolderColors = [
   0xFF64748B,
 ];
 
-Color _darken(Color c, double factor) {
-  return Color.fromARGB(
-    c.a.toInt(),
-    (c.r * factor).round().clamp(0, 255),
-    (c.g * factor).round().clamp(0, 255),
-    (c.b * factor).round().clamp(0, 255),
-  );
+String folderColorName(int? value) {
+  if (value == null) return 'Цвет темы';
+  final colors = {
+    0xFF00BFA5: 'Изумруд',
+    0xFF3B82F6: 'Синий',
+    0xFF06B6D4: 'Бирюза',
+    0xFF8B7CF6: 'Фиолет',
+    0xFFF59E0B: 'Янтарь',
+    0xFFF43F5E: 'Красный',
+    0xFF22C55E: 'Зелёный',
+    0xFF9DB4C8: 'Титан',
+    0xFFEC4899: 'Фуксия',
+    0xFFFF6B35: 'Оранжевый',
+    0xFF64748B: 'Графит',
+  };
+  return colors[value] ?? 'Цвет';
 }
 
-/// Иконка папки в стеклянной «плитке» с градиентом.
-/// [iconStyle]: 0 — контурная, 1 — залитая, 2 — градиентная (двухцветная).
+TileShape tileShapeFromIndex(int index) => switch (index.clamp(0, 2)) {
+  0 => TileShape.squircle,
+  1 => TileShape.circle,
+  _ => TileShape.hexagon,
+};
+
+/// Плитка иконки папки в выбранном пресете и форме.
+/// Используется во всех разделах (каталог, склад, шторки редактирования).
 class FolderIcon extends StatelessWidget {
   final String iconKey;
   final int? colorValue;
-  final int iconStyle;
+  final AppSettings settings;
   final double size;
 
   const FolderIcon({
     super.key,
     required this.iconKey,
     this.colorValue,
-    required this.iconStyle,
+    required this.settings,
     this.size = 48,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final style = iconStyle.clamp(0, 2);
-    final filled = style != 0;
-    final icon = folderIconData(iconKey, filled: filled);
+    final tint = colorValue != null ? Color(colorValue!) : scheme.primary;
+    final preset = settings.fxIconPreset;
+    final shape = tileShapeBorder(
+      tileShapeFromIndex(settings.fxTileShape),
+      size * 0.34,
+    );
+    final shadowColor = settings.fxShadow
+        ? scheme.shadowColor
+        : Colors.transparent;
 
-    final Color base = colorValue != null ? Color(colorValue!) : scheme.primary;
-    final gradientColors = style == 2
-        ? [_darken(base, 0.55), base]
-        : style == 1
-        ? [base, base]
-        : [base.withValues(alpha: 0.18), base.withValues(alpha: 0.10)];
+    final base = Container(
+      width: size,
+      height: size,
+      decoration: ShapeDecoration(
+        shape: shape,
+        color: tint.withValues(alpha: 0.14),
+        shadows: preset == 3 && settings.fxShadow
+            ? [
+                BoxShadow(
+                  color: shadowColor.withValues(alpha: 0.35),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+                BoxShadow(
+                  color: shadowColor.withValues(alpha: 0.2),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
+                ),
+              ]
+            : preset == 4 && settings.fxShadow
+            ? const []
+            : const [],
+      ),
+      child: Center(
+        child: Icon(
+          folderIconData(iconKey),
+          size: size * 0.46,
+          color: _iconColor(scheme, tint, preset),
+        ),
+      ),
+    );
 
+    // Пресеты профессионального стиля иконок.
+    if (preset == 0) {
+      // Optical Glass: стеклянный объём, блик по верхнему краю, контур.
+      return GlassPanel(
+        child: base,
+        blurEnabled: settings.fxGlass,
+        radius: size * 0.34,
+        bevelAlpha: 0.5,
+        bevel3d: settings.fxShadow && settings.fxSpecular,
+        tint: tint,
+        shadows: settings.fxShadow
+            ? Glass.depth(enabled: true, shadow: shadowColor)
+            : [],
+      );
+    }
+    if (preset == 1) {
+      // Anodized Aluminum: строгий металл, фаска, гравированный символ.
+      return _metalTile(context, size, shape, tint, shadowColor);
+    }
+    if (preset == 2) {
+      // Dark Titanium / Carbon: глубокий графит, цветной символ.
+      return Container(
+        width: size,
+        height: size,
+        decoration: ShapeDecoration(
+          shape: shape,
+          color: const Color(0xFF12181E),
+          shadows: settings.fxShadow
+              ? Glass.depth(enabled: true, shadow: shadowColor)
+              : [],
+        ),
+        child: Center(
+          child: Icon(folderIconData(iconKey), size: size * 0.46, color: tint),
+        ),
+      );
+    }
+    if (preset == 3) {
+      // Soft Depth 3D: мягкий объём, физические тени, без глянца.
+      return Container(
+        width: size,
+        height: size,
+        decoration: ShapeDecoration(
+          shape: shape,
+          color: tint.withValues(alpha: 0.08),
+          shadows: settings.fxShadow
+              ? Glass.depth(
+                  enabled: true,
+                  shadow: shadowColor,
+                  blurRadius: 14,
+                  offset: const Offset(0, 5),
+                )
+              : [],
+        ),
+        child: Center(
+          child: Icon(
+            folderIconData(iconKey),
+            size: size * 0.46,
+            color: tint.withValues(alpha: 0.92),
+          ),
+        ),
+      );
+    }
+    // Flat Precision: чистый плоский вектор без теней и градиентов.
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * 0.32),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: gradientColors,
-        ),
-        border: Border.all(color: scheme.outline.withValues(alpha: 0.25)),
+      decoration: ShapeDecoration(shape: shape, color: Colors.transparent),
+      child: Center(
+        child: Icon(folderIconData(iconKey), size: size * 0.46, color: tint),
       ),
-      child: Icon(
-        icon,
-        size: size * 0.52,
-        color: style == 0 ? base : Colors.white,
+    );
+  }
+
+  Color _iconColor(ColorScheme scheme, Color tint, int preset) {
+    if (preset == 1) return Colors.white;
+    if (preset == 2) return tint;
+    if (preset == 3) return tint.withValues(alpha: 0.92);
+    if (preset == 4) return tint;
+    return tint;
+  }
+
+  /// Анодированный алюминий: контур + гравированный символ с бликом.
+  Widget _metalTile(
+    BuildContext context,
+    double size,
+    ShapeBorder shape,
+    Color tint,
+    Color shadowColor,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final bevel = settings.fxShadow && settings.fxSpecular;
+    return Container(
+      width: size,
+      height: size,
+      decoration: ShapeDecoration(
+        shape: shape,
+        color: const Color(0xFF2A343E),
+        gradients: bevel
+            ? {
+                ShapeDecoration.linearGradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.22),
+                    const Color(0xFF2A343E),
+                    Colors.black.withValues(alpha: 0.35),
+                  ],
+                ),
+              }
+            : null,
+        shadows: settings.fxShadow
+            ? Glass.depth(enabled: true, shadow: shadowColor)
+            : [],
+      ),
+      child: Center(
+        child: Icon(
+          folderIconData(iconKey),
+          size: size * 0.46,
+          color: Colors.white.withValues(alpha: 0.9),
+        ),
       ),
     );
   }
 }
 
-/// Градиентный фон плитки папки (для фона всей карточки папки).
-LinearGradient folderGradient(
-  AppThemeKind kind,
-  int? colorValue, {
-  int direction = 2,
-  int? startColor,
-  int? endColor,
-}) {
-  final (begin, finish) = AppTheme.gradientAlignment(direction);
-  if (colorValue != null) {
-    final c = Color(colorValue);
-    return LinearGradient(
-      begin: begin,
-      end: finish,
-      colors: [_darken(c, 0.45), _darken(c, 0.8)],
+/// Приподнятая стеклянная подложка с увеличенным Z-индексом для выбранной
+/// иконки папки: мягкая глубокая тень снизу, внутренний световой контур и
+/// сдержанная подсветка в тон цвета папки.
+class SelectedIconMount extends StatelessWidget {
+  final Widget child;
+  final Color color;
+  final AppSettings settings;
+  final double size;
+
+  const SelectedIconMount({
+    super.key,
+    required this.child,
+    required this.color,
+    required this.settings,
+    this.size = 70,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final shadow = settings.fxShadow
+        ? color.withValues(alpha: 0.30)
+        : Colors.transparent;
+    return Container(
+      width: size,
+      height: size,
+      decoration: ShapeDecoration(
+        shape: tileShapeBorder(
+          tileShapeFromIndex(settings.fxTileShape),
+          size * 0.30,
+        ),
+        color: color.withValues(alpha: 0.10),
+        shadows: settings.fxShadow
+            ? Glass.depth(
+                enabled: true,
+                shadow: shadow,
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              )
+            : [],
+      ),
+      child: Center(child: child),
     );
   }
-  return AppTheme.gradient(
-    kind,
-    direction: direction,
-    startColor: startColor,
-    endColor: endColor,
-  );
 }

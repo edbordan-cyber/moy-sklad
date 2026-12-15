@@ -10,6 +10,7 @@ import '../services/photo_service.dart';
 import '../services/sound_service.dart';
 import '../theme.dart';
 import '../utils.dart';
+import 'glass.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -673,6 +674,171 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              const SectionTitle('Интерфейс и рендеринг'),
+              const SizedBox(height: 10),
+              Card(
+                color: AppThemeCard.color(currentTheme),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const ListTile(
+                      leading: Icon(Icons.auto_mode_outlined),
+                      title: Text('Визуальные эффекты и производительность'),
+                      subtitle: Text(
+                        'Настройте внешний вид или отключите эффекты для '
+                        'максимальной скорости и экономии батареи',
+                      ),
+                    ),
+                    SwitchListTile(
+                      value: settings.strictMode,
+                      onChanged: (value) async {
+                        final next = value;
+                        await store.updateSettings(
+                          settings.copyWith(
+                            strictMode: next,
+                            glassEffect: next ? false : settings.glassEffect,
+                            shadow3d: next ? false : settings.shadow3d,
+                            specularHighlights: next
+                                ? false
+                                : settings.specularHighlights,
+                          ),
+                        );
+                      },
+                      secondary: const Icon(Icons.speed_outlined),
+                      title: const Text('Строгий режим'),
+                      subtitle: Text(
+                        settings.strictMode
+                            ? 'Включён: плоский интерфейс без эффектов'
+                            : 'Выкл: все визуальные эффекты активны',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Theme.of(context).colorScheme.onSurface
+                              .withValues(alpha: 0.65),
+                        ),
+                      ),
+                    ),
+                    if (!settings.strictMode) ...[
+                      SwitchListTile(
+                        value: settings.glassEffect,
+                        onChanged: (value) async {
+                          await store.updateSettings(
+                            settings.copyWith(glassEffect: value),
+                          );
+                        },
+                        secondary: const Icon(Icons.filter_blur_outlined),
+                        title: const Text('Прозрачность и стекло'),
+                        subtitle: const Text(
+                          'Размытие фона (blur) и полупрозрачные поверхности окон',
+                        ),
+                      ),
+                      SwitchListTile(
+                        value: settings.shadow3d,
+                        onChanged: (value) async {
+                          await store.updateSettings(
+                            settings.copyWith(shadow3d: value),
+                          );
+                        },
+                        secondary: const Icon(Icons.drop_shadow_outlined),
+                        title: const Text('3D-рельеф и тени'),
+                        subtitle: const Text(
+                          'Многослойные тени, фаски и объём иконок и карточек',
+                        ),
+                      ),
+                      SwitchListTile(
+                        value: settings.specularHighlights,
+                        onChanged: (value) async {
+                          await store.updateSettings(
+                            settings.copyWith(specularHighlights: value),
+                          );
+                        },
+                        secondary: const Icon(Icons.highlight_outlined),
+                        title: const Text('Динамические блики'),
+                        subtitle: const Text(
+                          'Плавные световые переливы по граням элементов',
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      const ListTile(
+                        leading: Icon(Icons.widgets_outlined),
+                        title: Text('Форма плиток иконок'),
+                        subtitle: Text(
+                          'Стиль углов плиток папок и иконок в интерфейсе',
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            _tileShapeChip(
+                              context,
+                              0,
+                              'Squircle',
+                              'Строгий квадрат со скруглением iOS',
+                              settings.fxTileShape,
+                              settings.fxIconPreset,
+                              store,
+                            ),
+                            _tileShapeChip(
+                              context,
+                              1,
+                              'Круг',
+                              'Инженерный циферблат',
+                              settings.fxTileShape,
+                              settings.fxIconPreset,
+                              store,
+                            ),
+                            _tileShapeChip(
+                              context,
+                              2,
+                              'Шестиугольник',
+                              'Гайка / Индустриальный стиль',
+                              settings.fxTileShape,
+                              settings.fxIconPreset,
+                              store,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      const ListTile(
+                        leading: Icon(Icons.image_outlined),
+                        title: Text('Стиль иконок (пресеты)'),
+                        subtitle: Text(
+                          'Оптическое стекло, металл, титан, рельеф или плоский вектор',
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: List.generate(5, (index) {
+                            return _iconPresetChip(
+                              context,
+                              index,
+                              settings.fxIconPreset,
+                              store,
+                            );
+                          }),
+                        ),
+                      ),
+                    ],
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
+                      child: Text(
+                        'Все эффекты реализованы на нативных виджетах Flutter '
+                        '(BackdropFilter, BoxDecoration, LinearGradient) без '
+                        'сторонних движков. Строгий режим полностью отключает '
+                        'размытие, тени и анимации.',
+                        style: TextStyle(color: Colors.white54, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
               const SectionTitle('Оповещения'),
               const SizedBox(height: 10),
               Card(
@@ -800,6 +966,143 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         );
       },
+    );
+  }
+
+  /// Чип выбора формы плитки иконки с стеклянным превью.
+  Widget _tileShapeChip(
+    BuildContext context,
+    int index,
+    String title,
+    String subtitle,
+    int current,
+    int preset,
+    AppStore store,
+  ) {
+    final selected = index == current;
+    final shape = tileShapeFromIndex(index);
+    final scheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: () async {
+        await store.updateSettings(settings.copyWith(tileShape: index));
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: ShapeDecoration(
+              shape: tileShapeBorder(shape, 18),
+              color: selected
+                  ? scheme.primary.withValues(alpha: 0.22)
+                  : Colors.white.withValues(alpha: 0.06),
+              shadows: selected && settings.fxShadow
+                  ? Glass.depth(
+                      enabled: true,
+                      shadow: scheme.shadowColor,
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    )
+                  : [],
+            ),
+            child: Center(
+              child: Icon(
+                index == 0
+                    ? Icons.home_outlined
+                    : index == 1
+                    ? Icons.circle_outlined
+                    : Icons.hexagon_outlined,
+                size: 20,
+                color: selected ? scheme.primary : Colors.white70,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? scheme.primary : Colors.white70,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Чип выбора пресета иконок.
+  Widget _iconPresetChip(
+    BuildContext context,
+    int index,
+    int current,
+    AppStore store,
+  ) {
+    final selected = index == current;
+    final scheme = Theme.of(context).colorScheme;
+    final names = const [
+      'Optical Glass',
+      'Anodized Aluminum',
+      'Dark Titanium',
+      'Soft Depth 3D',
+      'Flat Precision',
+    ];
+    final icons = const [
+      Icons.auto_awesome_outlined,
+      Icons.metal_outlined,
+      Icons.sunroof_outlined,
+      Icons.layers_outlined,
+      Icons.flatware_outlined,
+    ];
+    return GestureDetector(
+      onTap: () async {
+        await store.updateSettings(settings.copyWith(iconPreset: index));
+      },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: ShapeDecoration(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(selected ? 14 : 18),
+              ),
+              color: selected
+                  ? scheme.primary.withValues(alpha: 0.22)
+                  : Colors.white.withValues(alpha: 0.06),
+              shadows: selected && settings.fxShadow
+                  ? Glass.depth(
+                      enabled: true,
+                      shadow: scheme.shadowColor,
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    )
+                  : [],
+            ),
+            child: Center(
+              child: Icon(
+                icons[index],
+                size: 18,
+                color: selected ? scheme.primary : Colors.white70,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            names[index],
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? scheme.primary : Colors.white70,
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
     );
   }
 }

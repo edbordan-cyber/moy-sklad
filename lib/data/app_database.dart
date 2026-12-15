@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 5;
+  static const int schemaVersion = 6;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -57,6 +57,7 @@ class AppDatabase {
         await batch.commit(noResult: true);
         await _applyV4Columns(db);
         await _applyV5Columns(db);
+        await _applyV6Defaults();
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -89,6 +90,13 @@ class AppDatabase {
         // старые таблицы и данные не пересоздаются и не перезаписываются.
         if (oldVersion < 5) {
           await _applyV5Columns(db);
+        }
+        // Миграция на версию 6: настройки интерфейса и рендеринга.
+        // Настройки хранятся в app_settings, поэтому достаточно дефолтов:
+        // отсутствующие ключи трактуются как значения по умолчанию,
+        // старые записи и структура таблиц не меняются.
+        if (oldVersion < 6) {
+          await _applyV6Defaults();
         }
       },
     );
@@ -869,6 +877,16 @@ class AppDatabase {
       historyAutoRefresh: values['history_auto'] == null
           ? true
           : values['history_auto'] == '1',
+      strictMode: values['strict_mode'] == '1',
+      glassEffect: values['glass_effect'] == null
+          ? true
+          : values['glass_effect'] == '1',
+      shadow3d: values['shadow_3d'] == null ? true : values['shadow_3d'] == '1',
+      specularHighlights: values['specular'] == null
+          ? true
+          : values['specular'] == '1',
+      tileShape: int.tryParse(values['tile_shape'] ?? '') ?? 0,
+      iconPreset: int.tryParse(values['icon_preset'] ?? '') ?? 0,
     );
   }
 
@@ -950,7 +968,55 @@ class AppDatabase {
       'key': 'history_auto',
       'value': settings.historyAutoRefresh ? '1' : '0',
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await _saveFxSettings(db, settings);
   }
+
+  /// Запись/удаление настроек интерфейса и рендеринга.
+  Future<void> _saveFxSettings(Database db, AppSettings settings) async {
+    Future<void> set(String key, String value) => db.insert('app_settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+    Future<void> remove(String key) =>
+        db.delete('app_settings', where: 'key = ?', whereArgs: [key]);
+
+    if (settings.strictMode) {
+      await remove('strict_mode');
+    } else {
+      await set('strict_mode', settings.strictMode ? '1' : '0');
+    }
+    if (settings.glassEffect) {
+      await remove('glass_effect');
+    } else {
+      await set('glass_effect', settings.glassEffect ? '1' : '0');
+    }
+    if (settings.shadow3d) {
+      await remove('shadow_3d');
+    } else {
+      await set('shadow_3d', settings.shadow3d ? '1' : '0');
+    }
+    if (settings.specularHighlights) {
+      await remove('specular');
+    } else {
+      await set('specular', settings.specularHighlights ? '1' : '0');
+    }
+    if (settings.tileShape == 0) {
+      await remove('tile_shape');
+    } else {
+      await set('tile_shape', settings.tileShape.toString());
+    }
+    if (settings.iconPreset == 0) {
+      await remove('icon_preset');
+    } else {
+      await set('icon_preset', settings.iconPreset.toString());
+    }
+  }
+
+  /// Мягкая миграция v6: значения по умолчанию для новых настроек.
+  /// Дефолты не записываются — они применяются при чтении отсутствующих ключей,
+  /// поэтому существующие данные и таблицы не затрагиваются.
+  Future<void> _applyV6Defaults() async {}
 
   // ---------------------------------------------------------------- готовый запас и история
   /// Изменение остатка готового изделия на delta (плюс или минус).

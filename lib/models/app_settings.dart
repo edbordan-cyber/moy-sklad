@@ -42,6 +42,27 @@ class AppSettings {
   /// История: мгновенное обновление списка (true) или ручной режим (false).
   final bool historyAutoRefresh;
 
+  // ---------------------------------------------------------------- интерфейс и рендеринг
+
+  /// Строгий режим: отключает все эффекты (плоский режим, экономия батареи).
+  final bool strictMode;
+
+  /// Прозрачность и жидкое стекло (blur). false — плотные матовые поверхности.
+  final bool glassEffect;
+
+  /// 3D-рельеф и физика теней. false — плоский 2D без фасок и глубины.
+  final bool shadow3d;
+
+  /// Динамические переливы и блики. false — статичное освещение.
+  final bool specularHighlights;
+
+  /// Форма плиток иконок: 0 — Squircle (iOS), 1 — Круг (циферблат), 2 — Шестиугольник (гайка).
+  final int tileShape;
+
+  /// Профессиональный пресет иконок: 0 — Optical Glass, 1 — Anodized Aluminum,
+  /// 2 — Dark Titanium/Carbon, 3 — Soft Depth 3D, 4 — Flat Precision.
+  final int iconPreset;
+
   const AppSettings({
     this.ringtone = RingtoneKind.alarm,
     this.soundFile,
@@ -54,6 +75,12 @@ class AppSettings {
     this.gradientEndColor,
     this.catalogViewMode = 0,
     this.historyAutoRefresh = true,
+    this.strictMode = false,
+    this.glassEffect = true,
+    this.shadow3d = true,
+    this.specularHighlights = true,
+    this.tileShape = 0,
+    this.iconPreset = 0,
   });
 
   AppSettings copyWith({
@@ -71,6 +98,12 @@ class AppSettings {
     bool clearGradientColors = false,
     int? catalogViewMode,
     bool? historyAutoRefresh,
+    bool? strictMode,
+    bool? glassEffect,
+    bool? shadow3d,
+    bool? specularHighlights,
+    int? tileShape,
+    int? iconPreset,
   }) => AppSettings(
     ringtone: ringtone ?? this.ringtone,
     soundFile: clearSoundFile ? null : (soundFile ?? this.soundFile),
@@ -87,9 +120,23 @@ class AppSettings {
         : (gradientEndColor ?? this.gradientEndColor),
     catalogViewMode: catalogViewMode ?? this.catalogViewMode,
     historyAutoRefresh: historyAutoRefresh ?? this.historyAutoRefresh,
+    strictMode: strictMode ?? this.strictMode,
+    glassEffect: glassEffect ?? this.glassEffect,
+    shadow3d: shadow3d ?? this.shadow3d,
+    specularHighlights: specularHighlights ?? this.specularHighlights,
+    tileShape: tileShape ?? this.tileShape,
+    iconPreset: iconPreset ?? this.iconPreset,
   );
 
   /// Есть ли пользовательская настройка градиента.
   bool get hasCustomGradient =>
       gradientStartColor != null || gradientEndColor != null;
+
+  /// Эффективные значения с учётом «Строгого режима».
+  /// В строгом режиме выключены blur, тени, блики и объём иконок.
+  bool get fxGlass => !strictMode && glassEffect;
+  bool get fxShadow => !strictMode && shadow3d;
+  bool get fxSpecular => !strictMode && specularHighlights;
+  int get fxIconPreset => strictMode ? 4 : iconPreset;
+  int get fxTileShape => tileShape;
 }
