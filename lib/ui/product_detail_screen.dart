@@ -28,58 +28,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     super.dispose();
   }
 
-  void _openLinkedProduct(String id) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ProductDetailScreen(productId: id),
-      ),
-    );
-  }
-
-  Widget _linkedRow(
-    AppStore store,
-    String title,
-    IconData icon,
-    List<String> ids,
-  ) {
-    if (ids.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Card(
-        color: const Color(0xFF172126),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white60,
-                ),
-              ),
-            ),
-            ...ids.map((id) {
-              final linked = store.productById(id);
-              return ListTile(
-                leading: Icon(icon, color: Colors.tealAccent),
-                title: Text(linked?.name ?? 'Изделие'),
-                subtitle: linked == null || linked.article.isEmpty
-                    ? null
-                    : Text('Арт. ${linked.article}'),
-                trailing: const Icon(Icons.chevron_right, size: 18),
-                onTap: () => _openLinkedProduct(id),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-
   Future<void> _edit(AppStore store, Product product) async {
     final saved = await Navigator.push<bool>(
       context,
@@ -208,9 +156,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .primary
+                        color: Theme.of(context).colorScheme.primary
                             .withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(10),
                       ),
@@ -306,15 +252,20 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         label: 'Себестоимость',
                         value: money(product.cost),
                       ),
-                      if (product.regularPrice != null ||
-                          product.salePrice > 0)
+                      _MoneyRow(
+                        label: 'Готовый запас',
+                        value:
+                            '${fmt(product.stock)} шт • мин. ${fmt(product.minStock)}',
+                        color: product.isLowFinished ? Colors.redAccent : null,
+                      ),
+                      if (product.regularPrice != null || product.salePrice > 0)
                         _MoneyRow(
-                          label: 'Обычная',
+                          label: 'Обычная цена',
                           value: money(product.effectiveRegularPrice),
                         ),
                       if (product.wholesalePrice != null)
                         _MoneyRow(
-                          label: 'Оптовая',
+                          label: 'Оптовая цена',
                           value: money(product.wholesalePrice!),
                         ),
                       const Divider(),
@@ -330,43 +281,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ),
                 ),
               ),
-              if (product.tagList.isNotEmpty ||
-                  product.engineIds.isNotEmpty ||
-                  product.compatibleProductIds.isNotEmpty) ...[
-                const SizedBox(height: 24),
-                const SectionTitle('Совместимость'),
-                const SizedBox(height: 10),
-                if (product.tagList.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: product.tagList
-                          .map(
-                            (tag) => Chip(
-                              label: Text(tag),
-                              labelPadding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                  ),
-                _linkedRow(
-                  store,
-                  'ДВИГАТЕЛИ',
-                  Icons.engineering_outlined,
-                  product.engineIds,
-                ),
-                _linkedRow(
-                  store,
-                  'СОВМЕСТИМЫЕ ДЕТАЛИ',
-                  Icons.build_outlined,
-                  product.compatibleProductIds,
-                ),
-              ],
               const SizedBox(height: 24),
               const SectionTitle('Производство'),
               const SizedBox(height: 10),

@@ -168,6 +168,16 @@ class AppStore extends ChangeNotifier {
   List<MaterialItem> get lowStockMaterials =>
       materials.where((m) => m.isLow).toList(growable: false);
 
+  /// Готовые изделия, чей запас достиг минимального порога или ниже.
+  List<Product> get lowFinishedProducts =>
+      products.where((p) => p.isLowFinished).toList(growable: false);
+
+  /// Все позиции ниже порога (материалы + готовые изделия) — для тревоги.
+  List<String> get allLowStockNames => [
+    ...lowStockMaterials.map((m) => m.name),
+    ...lowFinishedProducts.map((p) => p.name),
+  ];
+
   // ---------------------------------------------------------------- материалы
   Future<void> saveMaterial(MaterialItem item) async {
     final existing = materialById(item.id);
@@ -195,6 +205,19 @@ class AppStore extends ChangeNotifier {
     await _db.adjustStock(id, delta);
     await reload();
     return lowStockMaterials.map((m) => m.name).toList(growable: false);
+  }
+
+  /// Изменение остатка готового изделия. Возвращает имена позиций ниже порога.
+  Future<List<String>> adjustProductStock(String id, double delta) async {
+    await _db.adjustProductStock(id, delta);
+    await reload();
+    return lowFinishedProducts.map((p) => p.name).toList(growable: false);
+  }
+
+  /// Удаление записи истории (опционально — с возвратом материалов на склад).
+  Future<void> deleteRecord(String id, {required bool restoreStock}) async {
+    await _db.deleteRecord(id, restoreStock: restoreStock);
+    await reload();
   }
 
   // ---------------------------------------------------------------- изделия
@@ -298,6 +321,32 @@ class AppStore extends ChangeNotifier {
     final item = _findOrderItem(id);
     if (item == null) return;
     await _db.updateOrderItem(item.copyWith(isPaid: isPaid));
+    await reload();
+  }
+
+  /// Цикл статуса оплаты: Не оплачено → Частично → Оплачено → Не оплачено.
+  Future<void> cycleOrderPayStatus(String id) async {
+    final item = _findOrderItem(id);
+    if (item == null) return;
+    final next = switch (item.payStatus) {
+      kPayUnpaid => kPayPartial,
+      kPayPartial => kPayPaid,
+      _ => kPayUnpaid,
+    };
+    await _db.updateOrderItem(item.copyWith(payStatus: next));
+    await reload();
+  }
+
+  /// Цикл статуса наличия: В наличии → В производстве → Ожидает → В наличии.
+  Future<void> cycleOrderAvailStatus(String id) async {
+    final item = _findOrderItem(id);
+    if (item == null) return;
+    final next = switch (item.availStatus) {
+      kAvailInStock => kAvailInProduction,
+      kAvailInProduction => kAvailWaiting,
+      _ => kAvailInStock,
+    };
+    await _db.updateOrderItem(item.copyWith(availStatus: next));
     await reload();
   }
 

@@ -32,8 +32,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     final settings = context.read<AppStore>().settings;
-    final kind = AppThemeKind
-        .values[settings.themeIndex % AppThemeKind.values.length];
+    final kind =
+        AppThemeKind.values[settings.themeIndex % AppThemeKind.values.length];
     final gradient = AppTheme.gradient(
       kind,
       direction: settings.gradientDirection,
@@ -56,8 +56,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Мгновенно обновляет предпросмотр и сохраняет настройку в БД.
   Future<void> _applyGradient(AppStore store, AppSettings next) async {
-    final kind = AppThemeKind
-        .values[next.themeIndex % AppThemeKind.values.length];
+    final kind =
+        AppThemeKind.values[next.themeIndex % AppThemeKind.values.length];
     final gradient = AppTheme.gradient(
       kind,
       direction: next.gradientDirection,
@@ -105,10 +105,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             decoration: BoxDecoration(
               color: Color(argb),
               shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white30,
-                width: 1,
-              ),
+              border: Border.all(color: Colors.white30, width: 1),
             ),
           ),
         );
@@ -540,18 +537,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(16),
                               gradient: LinearGradient(
-                                begin: AppTheme
-                                    .gradientAlignment(_previewDirection)
-                                    .$1,
-                                end: AppTheme
-                                    .gradientAlignment(_previewDirection)
-                                    .$2,
+                                begin: AppTheme.gradientAlignment(
+                                  _previewDirection,
+                                ).$1,
+                                end: AppTheme.gradientAlignment(
+                                  _previewDirection,
+                                ).$2,
                                 colors: [_previewStart, _previewEnd],
                               ),
                               border: Border.all(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .outline
+                                color: Theme.of(context).colorScheme.outline
                                     .withValues(alpha: 0.4),
                               ),
                             ),
@@ -592,18 +587,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             );
                           }),
                           const SizedBox(height: 16),
-                          _hexColorEditor(
-                            'Точка Б — конечный цвет',
-                            _endHex,
-                            (value) async {
-                              final parsed = parseHexColor(value);
-                              if (parsed == null) return;
-                              await _applyGradient(
-                                store,
-                                settings.copyWith(gradientEndColor: parsed),
-                              );
-                            },
-                          ),
+                          _hexColorEditor('Точка Б — конечный цвет', _endHex, (
+                            value,
+                          ) async {
+                            final parsed = parseHexColor(value);
+                            if (parsed == null) return;
+                            await _applyGradient(
+                              store,
+                              settings.copyWith(gradientEndColor: parsed),
+                            );
+                          }),
                           const SizedBox(height: 8),
                           _paletteRow((argb) async {
                             await _applyGradient(
@@ -644,7 +637,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 24),
-              const SectionTitle('Совместимость'),
+              const SectionTitle('Теги и поиск'),
               const SizedBox(height: 10),
               Card(
                 color: AppThemeCard.color(currentTheme),
@@ -654,23 +647,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       value: settings.autoFillCompatibility,
                       onChanged: (value) async {
                         await store.updateSettings(
-                          settings.copyWith(
-                            autoFillCompatibility: value,
-                          ),
+                          settings.copyWith(autoFillCompatibility: value),
                         );
                       },
                       secondary: const Icon(Icons.lightbulb_outline),
-                      title: const Text('Автозаполнение совместимости'),
+                      title: const Text('Автозаполнение тегов'),
                       subtitle: const Text(
-                        'При привязке компонента или двигателя деталь копирует их теги совместимости',
+                        'При создании связанных позиций автоматически подставляет '
+                        'артикул/теги источника в примечание (например, в заказах на отгрузку)',
                       ),
                     ),
                     const Divider(height: 1),
                     const ListTile(
                       leading: Icon(Icons.info_outline),
-                      title: Text('Как работает поиск по артикулу'),
+                      title: Text('Как работает поиск'),
                       subtitle: Text(
-                        'Укажите код детали в поле „Артикул“ под названием при создании или редактировании изделия — после этого деталь можно мгновенно найти, введя её артикул в общую строку поиска',
+                        'Поиск в каталоге идёт по всему дереву папок и по складам сразу '
+                        'по названию и по артикулу/SKU: достаточно ввести часть слова или '
+                        'кода — спецсимвол «#» перед артикулом не нужен и игнорируется. '
+                        'В результатах показываются и папки (нажатие открывает папку), '
+                        'и изделия (нажатие открывает карточку).',
                       ),
                     ),
                   ],

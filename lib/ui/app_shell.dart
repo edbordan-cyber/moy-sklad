@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
@@ -12,8 +13,11 @@ import 'reports_screen.dart';
 import 'settings_screen.dart';
 import 'warehouse_screen.dart';
 
-/// Оболочка с нижней навигацией по семи разделам.
-/// На smartphones все 7 вкладок размещаются в горизонтально прокручиваемой панели.
+/// Оболочка с нижней навигацией по шести разделам:
+/// Склад, Каталог, История, Готово к отгрузке, Отчёты, Настройки.
+/// Системная кнопка «Назад»: сначала возвращает на уровень выше в каталоге
+/// или на первую вкладку; выход из приложения — только с главного экрана
+/// по повторному нажатию в течение 2 секунд.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -23,6 +27,10 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   int _index = 0;
+  DateTime? _lastRootBackAt;
+  final _catalogKey = GlobalKey<CatalogScreenState>();
+
+  static const int _catalogTab = 1;
 
   static const List<_NavDestination> _destinations = [
     _NavDestination('Склад', Icons.inventory_2_outlined, Icons.inventory_2),
@@ -33,12 +41,7 @@ class _AppShellState extends State<AppShell> {
     ),
     _NavDestination('История', Icons.history, Icons.history),
     _NavDestination(
-      'В заказе',
-      Icons.shopping_cart_outlined,
-      Icons.shopping_cart,
-    ),
-    _NavDestination(
-      'На отправку',
+      'К отгрузке',
       Icons.local_shipping_outlined,
       Icons.local_shipping,
     ),
@@ -46,26 +49,54 @@ class _AppShellState extends State<AppShell> {
     _NavDestination('Настройки', Icons.settings_outlined, Icons.settings),
   ];
 
+  void _onBack(bool didPop, Object? result) {
+    if (didPop) return;
+    // 1) Внутри каталога — на уровень выше (или закрыть поиск).
+    if (_index == _catalogTab &&
+        _catalogKey.currentState?.handleBack() == true) {
+      return;
+    }
+    // 2) На любой другой вкладке — вернуться на главную (Склад).
+    if (_index != 0) {
+      setState(() => _index = 0);
+      return;
+    }
+    // 3) Главный экран: повторное нажатие в течение 2 секунд — выход.
+    final now = DateTime.now();
+    if (_lastRootBackAt != null &&
+        now.difference(_lastRootBackAt!) <= const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+    _lastRootBackAt = now;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Нажмите «Назад» ещё раз, чтобы выйти')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
       const WarehouseScreen(),
-      const CatalogScreen(),
+      CatalogScreen(key: _catalogKey),
       const HistoryScreen(),
-      const OrdersScreen(isShipping: false),
-      const OrdersScreen(isShipping: true),
+      const OrdersScreen(),
       const ReportsScreen(),
       const SettingsScreen(),
     ];
     final iconStyle = context.watch<AppStore>().settings.iconStyle;
 
-    return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
-      bottomNavigationBar: _BottomNavBar(
-        destinations: _destinations,
-        selectedIndex: _index,
-        iconStyle: iconStyle,
-        onTap: (index) => setState(() => _index = index),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _onBack,
+      child: Scaffold(
+        body: IndexedStack(index: _index, children: pages),
+        bottomNavigationBar: _BottomNavBar(
+          destinations: _destinations,
+          selectedIndex: _index,
+          iconStyle: iconStyle,
+          onTap: (index) => setState(() => _index = index),
+        ),
       ),
     );
   }
@@ -79,7 +110,7 @@ class _NavDestination {
   const _NavDestination(this.label, this.icon, this.selectedIcon);
 }
 
-/// Горизонтально прокручиваемая нижняя навигационная панель (до 7 вкладок).
+/// Горизонтально прокручиваемая нижняя навигационная панель.
 /// Стиль iOS: полупрозрачное «стекло» с размытием фона.
 class _BottomNavBar extends StatelessWidget {
   final List<_NavDestination> destinations;
@@ -97,8 +128,8 @@ class _BottomNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<AppStore>().settings;
-    final themeKind = AppThemeKind.values[
-        settings.themeIndex % AppThemeKind.values.length];
+    final themeKind =
+        AppThemeKind.values[settings.themeIndex % AppThemeKind.values.length];
     return ClipRect(
       child: BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
@@ -117,65 +148,67 @@ class _BottomNavBar extends StatelessWidget {
             ),
             border: Border(
               top: BorderSide(
-                color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
+                color: Theme.of(context).colorScheme.outline
+                    .withValues(alpha: 0.2),
                 width: 1,
               ),
             ),
           ),
           child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const ClampingScrollPhysics(),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: List.generate(destinations.length, (i) {
-            final d = destinations[i];
-            final isSelected = i == selectedIndex;
-            return GestureDetector(
-              onTap: () => onTap(i),
-              child: Container(
-                width: 80,
-                height: kBottomNavigationBarHeight + 8,
-                alignment: Alignment.center,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      (iconStyle == 1 || isSelected)
-                          ? d.selectedIcon
-                          : d.icon,
-                      size: 22,
-                      color: isSelected
-                          ? Theme.of(context).colorScheme.primary
-                          : Theme.of(context).colorScheme.onSurface
-                                .withValues(alpha: 0.6),
+            scrollDirection: Axis.horizontal,
+            physics: const ClampingScrollPhysics(),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(destinations.length, (i) {
+                final d = destinations[i];
+                final isSelected = i == selectedIndex;
+                return GestureDetector(
+                  onTap: () => onTap(i),
+                  child: Container(
+                    width: 84,
+                    height: kBottomNavigationBarHeight + 8,
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          (iconStyle == 1 || isSelected)
+                              ? d.selectedIcon
+                              : d.icon,
+                          size: 22,
+                          color: isSelected
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.onSurface
+                                    .withValues(alpha: 0.6),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          d.label,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: isSelected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: isSelected
+                                ? Theme.of(context).colorScheme.primary
+                                : Theme.of(context).colorScheme.onSurface
+                                      .withValues(alpha: 0.6),
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      d.label,
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: isSelected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: isSelected
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context).colorScheme.onSurface
-                                  .withValues(alpha: 0.6),
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
-        ),
+                  ),
+                );
+              }),
+            ),
           ),
         ),
-      ));
+      ),
+    );
   }
 }

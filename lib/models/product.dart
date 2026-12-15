@@ -103,6 +103,12 @@ class Product {
   /// Детали, для которых это изделие указано как двигатель.
   final List<String> compatibleProductIds;
 
+  /// Остаток готового запаса (пополняется производством и вручную).
+  final double stock;
+
+  /// Минимальный порог готового запаса: при stock <= minStock — подсветка/тревога.
+  final double minStock;
+
   const Product({
     required this.id,
     required this.name,
@@ -119,7 +125,12 @@ class Product {
     this.compatibilityTags = '',
     this.engineIds = const [],
     this.compatibleProductIds = const [],
+    this.stock = 0,
+    this.minStock = 0,
   });
+
+  /// Готовый запас достиг минимального порога или ушёл в минус.
+  bool get isLowFinished => stock <= minStock;
 
   List<String> get tagList => parseTags(compatibilityTags);
 
@@ -179,6 +190,8 @@ class Product {
     String? compatibilityTags,
     List<String>? engineIds,
     List<String>? compatibleProductIds,
+    double? stock,
+    double? minStock,
   }) => Product(
     id: id,
     name: name ?? this.name,
@@ -198,8 +211,9 @@ class Product {
         : (wholesalePrice ?? this.wholesalePrice),
     compatibilityTags: compatibilityTags ?? this.compatibilityTags,
     engineIds: engineIds ?? this.engineIds,
-    compatibleProductIds:
-        compatibleProductIds ?? this.compatibleProductIds,
+    compatibleProductIds: compatibleProductIds ?? this.compatibleProductIds,
+    stock: stock ?? this.stock,
+    minStock: minStock ?? this.minStock,
   );
 
   Map<String, Object?> toMap() => {
@@ -214,5 +228,7 @@ class Product {
     'regular_price': regularPrice,
     'wholesale_price': wholesalePrice,
     'compat_tags': compatibilityTags,
+    'stock': stock,
+    'min_stock': minStock,
   };
 }

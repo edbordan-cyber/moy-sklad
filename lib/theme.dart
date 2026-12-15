@@ -133,13 +133,12 @@ class AppTheme {
       AppThemeKind.values[index % AppThemeKind.values.length];
 
   /// Направления градиента: 0 — сверху вниз, 1 — слева направо, 2 — диагональ.
-  static (Alignment, Alignment) gradientAlignment(int direction) => switch (
-    direction
-  ) {
-    0 => (Alignment.topCenter, Alignment.bottomCenter),
-    1 => (Alignment.centerLeft, Alignment.centerRight),
-    _ => (Alignment.topLeft, Alignment.bottomRight),
-  };
+  static (Alignment, Alignment) gradientAlignment(int direction) =>
+      switch (direction) {
+        0 => (Alignment.topCenter, Alignment.bottomCenter),
+        1 => (Alignment.centerLeft, Alignment.centerRight),
+        _ => (Alignment.topLeft, Alignment.bottomRight),
+      };
 
   /// Градиент темы. Пользовательские цвета/направление не изменяют
   /// предустановленные темы — они применяются только когда переданы явно.

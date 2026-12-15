@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 4;
+  static const int schemaVersion = 5;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -56,6 +56,7 @@ class AppDatabase {
         }
         await batch.commit(noResult: true);
         await _applyV4Columns(db);
+        await _applyV5Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -82,6 +83,12 @@ class AppDatabase {
         // поэтому существующие данные и настройки сохраняются без пересоздания БД.
         if (oldVersion < 4) {
           await _applyV4Columns(db);
+        }
+        // Миграция на версию 5: остатки готовых изделий, статусы оплаты
+        // и наличия в заказах. Мягко: колонки только если отсутствуют,
+        // старые таблицы и данные не пересоздаются и не перезаписываются.
+        if (oldVersion < 5) {
+          await _applyV5Columns(db);
         }
       },
     );
@@ -237,6 +244,33 @@ class AppDatabase {
       if (info.any((row) => row['name'] == column)) continue;
       await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
     }
+  }
+
+  /// Новые колонки версии 5 (добавляются только при отсутствии).
+  static const List<(String, String, String)> _v5Columns = [
+    ('products', 'stock', 'REAL NOT NULL DEFAULT 0'),
+    ('products', 'min_stock', 'REAL NOT NULL DEFAULT 0'),
+    ('order_items', 'pay_status', "TEXT NOT NULL DEFAULT 'unpaid'"),
+    ('order_items', 'avail_status', "TEXT NOT NULL DEFAULT 'in_stock'"),
+    ('order_items', 'material_id', 'TEXT'),
+  ];
+
+  /// Мягкая миграция v5 без потери данных:
+  /// - добавляет недостающие колонки со значениями по умолчанию;
+  /// - переносит все позиции заказов в «Готово к отгрузке» (раздел
+  ///   «В заказе» удалён из интерфейса, данные при этом сохраняются);
+  /// - заполняет pay_status из прежнего флага is_paid.
+  Future<void> _applyV5Columns(Database db) async {
+    for (final (table, column, definition) in _v5Columns) {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      if (info.any((row) => row['name'] == column)) continue;
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+    await db.execute(
+      "UPDATE order_items SET pay_status = 'paid' "
+      "WHERE is_paid = 1 AND (pay_status IS NULL OR pay_status = 'unpaid')",
+    );
+    await db.execute('UPDATE order_items SET is_shipping = 1');
   }
 
   // ---------------------------------------------------------------- категории материалов
@@ -452,7 +486,10 @@ class AppDatabase {
             whereArgs: [categoryId],
             orderBy: 'created_at DESC',
           );
-    final componentRows = await db.query('components', orderBy: 'sort_order ASC');
+    final componentRows = await db.query(
+      'components',
+      orderBy: 'sort_order ASC',
+    );
     final photoRows = await db.query('photos', orderBy: 'sort_order ASC');
 
     final componentsByProduct = <String, List<ProductComponent>>{};
@@ -476,38 +513,39 @@ class AppDatabase {
       );
     }
 
-    final products = productRows.map((row) {
-      final id = row['id'] as String;
-      return Product(
-        id: id,
-        name: row['name'] as String,
-        description: (row['description'] as String?) ?? '',
-        salePrice: (row['sale_price'] as num?)?.toDouble() ?? 0,
-        photos: photosByProduct[id] ?? const [],
-        components: componentsByProduct[id] ?? const [],
-        createdAt: DateTime.fromMillisecondsSinceEpoch(
-          (row['created_at'] as num?)?.toInt() ?? 0,
-        ),
-        updatedAt: DateTime.fromMillisecondsSinceEpoch(
-          (row['updated_at'] as num?)?.toInt() ?? 0,
-        ),
-        categoryId: row['category_id'] as String?,
-        article: (row['article'] as String?) ?? '',
-        regularPrice: (row['regular_price'] as num?)?.toDouble(),
-        wholesalePrice: (row['wholesale_price'] as num?)?.toDouble(),
-        compatibilityTags: (row['compat_tags'] as String?) ?? '',
-      );
-    }).toList(growable: false);
+    final products = productRows
+        .map((row) {
+          final id = row['id'] as String;
+          return Product(
+            id: id,
+            name: row['name'] as String,
+            description: (row['description'] as String?) ?? '',
+            salePrice: (row['sale_price'] as num?)?.toDouble() ?? 0,
+            photos: photosByProduct[id] ?? const [],
+            components: componentsByProduct[id] ?? const [],
+            createdAt: DateTime.fromMillisecondsSinceEpoch(
+              (row['created_at'] as num?)?.toInt() ?? 0,
+            ),
+            updatedAt: DateTime.fromMillisecondsSinceEpoch(
+              (row['updated_at'] as num?)?.toInt() ?? 0,
+            ),
+            categoryId: row['category_id'] as String?,
+            article: (row['article'] as String?) ?? '',
+            regularPrice: (row['regular_price'] as num?)?.toDouble(),
+            wholesalePrice: (row['wholesale_price'] as num?)?.toDouble(),
+            compatibilityTags: (row['compat_tags'] as String?) ?? '',
+            stock: (row['stock'] as num?)?.toDouble() ?? 0,
+            minStock: (row['min_stock'] as num?)?.toDouble() ?? 0,
+          );
+        })
+        .toList(growable: false);
 
     await _attachProductLinks(db, products);
     return products;
   }
 
   /// Двусторонние связи «деталь — двигатель» и «двигатель — совместимая деталь».
-  Future<void> _attachProductLinks(
-    Database db,
-    List<Product> products,
-  ) async {
+  Future<void> _attachProductLinks(Database db, List<Product> products) async {
     final rows = await db.query('product_links');
     final engines = <String, List<String>>{};
     final compatibles = <String, List<String>>{};
@@ -709,6 +747,12 @@ class AppDatabase {
         if (newStock <= material.minThreshold) lowNames.add(material.name);
       }
 
+      // Производство пополняет готовый запас изделия.
+      await tx.rawUpdate('UPDATE products SET stock = stock + ? WHERE id = ?', [
+        quantity.toDouble(),
+        product.id,
+      ]);
+
       final sale = product.salePrice * quantity;
       record = ProductionRecord(
         id: newId(),
@@ -811,10 +855,9 @@ class AppDatabase {
           ? null
           : int.tryParse(values['accent_color']!),
       iconStyle: int.tryParse(values['icon_style'] ?? '') ?? 0,
-      autoFillCompatibility:
-          values['auto_fill_compatibility'] == null
-              ? true
-              : values['auto_fill_compatibility'] == '1',
+      autoFillCompatibility: values['auto_fill_compatibility'] == null
+          ? true
+          : values['auto_fill_compatibility'] == '1',
       gradientDirection: int.tryParse(values['gradient_direction'] ?? '') ?? 2,
       gradientStartColor: values['gradient_start'] == null
           ? null
@@ -822,6 +865,10 @@ class AppDatabase {
       gradientEndColor: values['gradient_end'] == null
           ? null
           : int.tryParse(values['gradient_end']!),
+      catalogViewMode: int.tryParse(values['catalog_view'] ?? '') ?? 0,
+      historyAutoRefresh: values['history_auto'] == null
+          ? true
+          : values['history_auto'] == '1',
     );
   }
 
@@ -895,5 +942,65 @@ class AppDatabase {
         'value': settings.gradientEndColor.toString(),
       }, conflictAlgorithm: ConflictAlgorithm.replace);
     }
+    await db.insert('app_settings', {
+      'key': 'catalog_view',
+      'value': settings.catalogViewMode.toString(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('app_settings', {
+      'key': 'history_auto',
+      'value': settings.historyAutoRefresh ? '1' : '0',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  // ---------------------------------------------------------------- готовый запас и история
+  /// Изменение остатка готового изделия на delta (плюс или минус).
+  Future<void> adjustProductStock(String id, double delta) async {
+    await (await database).rawUpdate(
+      'UPDATE products SET stock = stock + ?, updated_at = ? WHERE id = ?',
+      [delta, DateTime.now().millisecondsSinceEpoch, id],
+    );
+  }
+
+  /// Удаление записи истории. При [restoreStock] списанные материалы
+  /// возвращаются на склад, а готовый запас изделия уменьшается на
+  /// количество произведённого изделия.
+  Future<void> deleteRecord(String id, {required bool restoreStock}) async {
+    final db = await database;
+    await db.transaction((tx) async {
+      final recordRows = await tx.query(
+        'production_records',
+        where: 'id = ?',
+        whereArgs: [id],
+        limit: 1,
+      );
+      if (recordRows.isEmpty) return;
+      final record = ProductionRecord.fromMap(recordRows.first, const []);
+      if (restoreStock) {
+        final itemRows = await tx.query(
+          'production_consumption',
+          where: 'record_id = ?',
+          whereArgs: [id],
+        );
+        for (final row in itemRows) {
+          final item = ConsumptionItem.fromMap(row);
+          if (item.materialId.isEmpty) continue;
+          await tx.rawUpdate(
+            'UPDATE materials SET stock = stock + ?, updated_at = ? WHERE id = ?',
+            [
+              item.quantity,
+              DateTime.now().millisecondsSinceEpoch,
+              item.materialId,
+            ],
+          );
+        }
+        if (record.productId.isNotEmpty) {
+          await tx.rawUpdate(
+            'UPDATE products SET stock = stock - ? WHERE id = ?',
+            [record.quantity.toDouble(), record.productId],
+          );
+        }
+      }
+      await tx.delete('production_records', where: 'id = ?', whereArgs: [id]);
+    });
   }
 }

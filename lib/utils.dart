@@ -27,6 +27,10 @@ String dateStr(DateTime d) => DateFormat('dd.MM.yyyy').format(d);
 
 String dateTimeStr(DateTime d) => DateFormat('dd.MM.yyyy HH:mm').format(d);
 
+/// Дата и точное время с секундами — для карточек истории.
+String dateTimeFullStr(DateTime d) =>
+    DateFormat('dd.MM.yyyy HH:mm:ss').format(d);
+
 String fileStamp([DateTime? d]) {
   final now = d ?? DateTime.now();
   return '${_two(now.day)}_${_two(now.month)}_${now.year}_${_two(now.hour)}_${_two(now.minute)}';

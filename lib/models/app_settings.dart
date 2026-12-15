@@ -36,6 +36,12 @@ class AppSettings {
   final int? gradientStartColor;
   final int? gradientEndColor;
 
+  /// Отображение каталога: 0 — плитка (карточки), 1 — список (компактные строки).
+  final int catalogViewMode;
+
+  /// История: мгновенное обновление списка (true) или ручной режим (false).
+  final bool historyAutoRefresh;
+
   const AppSettings({
     this.ringtone = RingtoneKind.alarm,
     this.soundFile,
@@ -46,6 +52,8 @@ class AppSettings {
     this.gradientDirection = 2,
     this.gradientStartColor,
     this.gradientEndColor,
+    this.catalogViewMode = 0,
+    this.historyAutoRefresh = true,
   });
 
   AppSettings copyWith({
@@ -61,14 +69,15 @@ class AppSettings {
     int? gradientStartColor,
     int? gradientEndColor,
     bool clearGradientColors = false,
+    int? catalogViewMode,
+    bool? historyAutoRefresh,
   }) => AppSettings(
     ringtone: ringtone ?? this.ringtone,
     soundFile: clearSoundFile ? null : (soundFile ?? this.soundFile),
     themeIndex: themeIndex ?? this.themeIndex,
     accentColor: clearAccentColor ? null : (accentColor ?? this.accentColor),
     iconStyle: iconStyle ?? this.iconStyle,
-    autoFillCompatibility:
-        autoFillCompatibility ?? this.autoFillCompatibility,
+    autoFillCompatibility: autoFillCompatibility ?? this.autoFillCompatibility,
     gradientDirection: gradientDirection ?? this.gradientDirection,
     gradientStartColor: clearGradientColors
         ? null
@@ -76,6 +85,8 @@ class AppSettings {
     gradientEndColor: clearGradientColors
         ? null
         : (gradientEndColor ?? this.gradientEndColor),
+    catalogViewMode: catalogViewMode ?? this.catalogViewMode,
+    historyAutoRefresh: historyAutoRefresh ?? this.historyAutoRefresh,
   );
 
   /// Есть ли пользовательская настройка градиента.

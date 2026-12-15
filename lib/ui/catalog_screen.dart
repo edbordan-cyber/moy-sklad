@@ -33,10 +33,12 @@ class CatalogScreen extends StatefulWidget {
   const CatalogScreen({super.key});
 
   @override
-  State<CatalogScreen> createState() => _CatalogScreenState();
+  State<CatalogScreen> createState() => CatalogScreenState();
 }
 
-class _CatalogScreenState extends State<CatalogScreen> {
+/// Публичное состояние каталога: AppShell обращается к handleBack()
+/// при системной кнопке «Назад».
+class CatalogScreenState extends State<CatalogScreen> {
   final _search = TextEditingController();
   String? _currentCategoryId; // null = корень каталога
 
@@ -46,8 +48,26 @@ class _CatalogScreenState extends State<CatalogScreen> {
     super.dispose();
   }
 
-  String get _query => _search.text.trim().toLowerCase();
+  /// Поиск по частичному совпадению; спецсимвол «#» в запросе игнорируется,
+  /// поэтому артикул находится и без него (например, «DP-101» и «#DP-101»).
+  String get _query => _search.text.trim().toLowerCase().replaceAll('#', '');
   bool get _searching => _query.isNotEmpty;
+
+  /// Обработка системной кнопки «Назад»:
+  /// активный поиск → закрыть поиск; папка открыта → уровень выше.
+  /// Возвращает true, если нажатие обработано внутри каталога.
+  bool handleBack() {
+    if (_searching) {
+      _search.clear();
+      setState(() {});
+      return true;
+    }
+    if (_currentCategoryId != null) {
+      _goUp(context.read<AppStore>());
+      return true;
+    }
+    return false;
+  }
 
   ProductCategory? _current(AppStore store) => _currentCategoryId == null
       ? null
@@ -390,12 +410,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
             ),
           ),
           ...matchedProducts.map(
-            (p) => _ProductCard(
-              product: p,
-              shortages: findShortages(p, store).length,
-              onTap: () => _openDetail(p),
-              onEdit: () => _openEditor(store, p),
-            ),
+            (p) => store.settings.catalogViewMode == 1
+                ? _ProductRow(
+                    product: p,
+                    store: store,
+                    onTap: () => _openDetail(p),
+                  )
+                : _ProductCard(
+                    product: p,
+                    shortages: findShortages(p, store).length,
+                    onTap: () => _openDetail(p),
+                    onEdit: () => _openEditor(store, p),
+                  ),
           ),
         ],
       ],
@@ -404,8 +430,23 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final viewMode = context.watch<AppStore>().settings.catalogViewMode;
     return Scaffold(
-      appBar: AppBar(title: const Text('Каталог изделий')),
+      appBar: AppBar(
+        title: const Text('Каталог изделий'),
+        actions: [
+          IconButton(
+            tooltip: viewMode == 1 ? 'Режим плитки' : 'Режим списка',
+            icon: Icon(viewMode == 1 ? Icons.grid_view : Icons.view_list),
+            onPressed: () async {
+              final store = context.read<AppStore>();
+              await store.updateSettings(
+                store.settings.copyWith(catalogViewMode: viewMode == 1 ? 0 : 1),
+              );
+            },
+          ),
+        ],
+      ),
       body: Consumer<AppStore>(
         builder: (context, store, _) {
           if (store.loading)
@@ -508,12 +549,21 @@ class _CatalogScreenState extends State<CatalogScreen> {
                             children: [
                               ...folders.map((c) => _folderTile(store, c)),
                               ...productsAtLevel.map(
-                                (p) => _ProductCard(
-                                  product: p,
-                                  shortages: findShortages(p, store).length,
-                                  onTap: () => _openDetail(p),
-                                  onEdit: () => _openEditor(store, p),
-                                ),
+                                (p) => store.settings.catalogViewMode == 1
+                                    ? _ProductRow(
+                                        product: p,
+                                        store: store,
+                                        onTap: () => _openDetail(p),
+                                      )
+                                    : _ProductCard(
+                                        product: p,
+                                        shortages: findShortages(
+                                          p,
+                                          store,
+                                        ).length,
+                                        onTap: () => _openDetail(p),
+                                        onEdit: () => _openEditor(store, p),
+                                      ),
                               ),
                             ],
                           ),
@@ -630,9 +680,7 @@ class _ProductCard extends StatelessWidget {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .primary
+                            color: Theme.of(context).colorScheme.primary
                                 .withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -716,6 +764,100 @@ class _ProductCard extends StatelessWidget {
                   ],
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Компактная строка товара для режима «Список»:
+/// иконка автомобильной марки (папки), название, артикул и цена.
+class _ProductRow extends StatelessWidget {
+  final Product product;
+  final AppStore store;
+  final VoidCallback onTap;
+
+  const _ProductRow({
+    required this.product,
+    required this.store,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final folder = product.categoryId == null
+        ? null
+        : store.productCategoryById(product.categoryId!);
+    final profitColor = product.profit >= 0
+        ? Colors.greenAccent
+        : Colors.redAccent;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              FolderIcon(
+                iconKey: folder?.icon ?? 'car',
+                colorValue: folder?.colorValue,
+                iconStyle: store.settings.iconStyle,
+                size: 40,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      product.name,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      [
+                        if (product.article.isNotEmpty)
+                          'Арт. ${product.article}',
+                        'Себест. ${money(product.cost)}',
+                      ].join(' • '),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurface.withValues(alpha: 0.6),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    money(product.effectiveRegularPrice),
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    'Прибыль ${money(product.profit)}',
+                    style: TextStyle(fontSize: 11, color: profitColor),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 4),
+              const Icon(Icons.chevron_right, size: 20, color: Colors.white38),
             ],
           ),
         ),

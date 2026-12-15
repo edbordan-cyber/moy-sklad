@@ -4,11 +4,14 @@ import 'package:provider/provider.dart';
 import '../data/app_store.dart';
 import '../models/material_category.dart';
 import '../models/material_item.dart';
+import '../models/product.dart';
 import '../services/alert_controller.dart';
 import '../theme.dart';
 import '../utils.dart';
 import 'material_category_editor.dart';
 import 'material_editor_sheet.dart';
+import 'product_detail_screen.dart';
+import 'product_editor_screen.dart';
 import 'widgets.dart';
 
 class WarehouseScreen extends StatefulWidget {
@@ -20,11 +23,14 @@ class WarehouseScreen extends StatefulWidget {
 
 class _WarehouseScreenState extends State<WarehouseScreen> {
   final _search = TextEditingController();
+  final _finishedSearch = TextEditingController();
   String? _selectedCategoryId;
+  int _tabIndex = 0; // 0 — Готовый запас, 1 — Склад материалов
 
   @override
   void dispose() {
     _search.dispose();
+    _finishedSearch.dispose();
     super.dispose();
   }
 
@@ -57,7 +63,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   }
 
   Future<void> _checkLow(AppStore store) async {
-    final names = store.lowStockMaterials.map((m) => m.name).toList();
+    final names = store.allLowStockNames;
     if (names.isEmpty) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -107,7 +113,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Общий склад'),
+        title: const Text('Склад'),
         actions: [
           IconButton(
             tooltip: 'Проверить остатки',
@@ -122,9 +128,23 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openEditor(context.read<AppStore>(), null),
+        onPressed: () {
+          final store = context.read<AppStore>();
+          if (_tabIndex == 0) {
+            Navigator.push<bool>(
+              context,
+              MaterialPageRoute<bool>(
+                builder: (_) => const ProductEditorScreen(),
+              ),
+            ).then((saved) {
+              if (saved == true && mounted) store.reload();
+            });
+          } else {
+            _openEditor(store, null);
+          }
+        },
         icon: const Icon(Icons.add),
-        label: const Text('Добавить материал'),
+        label: Text(_tabIndex == 0 ? 'Добавить изделие' : 'Добавить материал'),
       ),
       body: Consumer<AppStore>(
         builder: (context, store, _) {
@@ -143,117 +163,122 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
 
           return Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: TextField(
-                  controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'Поиск по материалам',
-                    prefixIcon: Icon(Icons.search),
+              _warehouseTabs(),
+              if (_tabIndex == 0)
+                Expanded(child: _finishedStockList(store))
+              else ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: TextField(
+                    controller: _search,
+                    onChanged: (_) => setState(() {}),
+                    decoration: const InputDecoration(
+                      hintText: 'Поиск по материалам',
+                      prefixIcon: Icon(Icons.search),
+                    ),
                   ),
                 ),
-              ),
-              // Панель категорий (горизонтальные чипсы)
-              SizedBox(
-                height: 44,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  children: [
-                    // Вкладка "Все"
-                    _CategoryChip(
-                      label: 'Все',
-                      isSelected: _selectedCategoryId == null,
-                      onTap: () => setState(() => _selectedCategoryId = null),
-                    ),
-                    ...store.materialCategories.map((cat) {
-                      return _CategoryChip(
-                        label: cat.name,
-                        isSelected: _selectedCategoryId == cat.id,
-                        onTap: () =>
-                            setState(() => _selectedCategoryId = cat.id),
-                      );
-                    }).toList(),
-                    const SizedBox(width: 8),
-                  ],
+                // Панель категорий (горизонтальные чипсы)
+                SizedBox(
+                  height: 44,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: [
+                      // Вкладка "Все"
+                      _CategoryChip(
+                        label: 'Все',
+                        isSelected: _selectedCategoryId == null,
+                        onTap: () => setState(() => _selectedCategoryId = null),
+                      ),
+                      ...store.materialCategories.map((cat) {
+                        return _CategoryChip(
+                          label: cat.name,
+                          isSelected: _selectedCategoryId == cat.id,
+                          onTap: () =>
+                              setState(() => _selectedCategoryId = cat.id),
+                        );
+                      }).toList(),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
                 ),
-              ),
-              if (store.lowStockMaterials.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF421A1E),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.redAccent.withValues(alpha: 0.5),
+                if (store.lowStockMaterials.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF421A1E),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.redAccent.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.warning_amber_rounded,
+                            color: Colors.redAccent,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Критических позиций: ${store.lowStockMaterials.length}',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => _checkLow(store),
+                            child: const Text('Подробнее'),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.warning_amber_rounded,
-                          color: Colors.redAccent,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            'Критических позиций: ${store.lowStockMaterials.length}',
-                            style: const TextStyle(color: Colors.white),
+                  ),
+                Expanded(
+                  child: items.isEmpty
+                      ? EmptyState(
+                          icon: Icons.inventory_2_outlined,
+                          title: _selectedCategoryId == null
+                              ? (queryIsEmpty(store)
+                                    ? 'Склад пока пуст'
+                                    : 'Ничего не найдено')
+                              : 'В категории нет материалов',
+                          subtitle: _selectedCategoryId == null
+                              ? (queryIsEmpty(store)
+                                    ? 'Добавьте первый материал — трубы, отводы, фланцы, гайки и другое.'
+                                    : 'Попробуйте изменить запрос.')
+                              : 'Добавьте материалы в эту категорию.',
+                          actionLabel:
+                              _selectedCategoryId == null && queryIsEmpty(store)
+                              ? 'Добавить материал'
+                              : null,
+                          onAction:
+                              _selectedCategoryId == null && queryIsEmpty(store)
+                              ? () => _openEditor(store, null)
+                              : null,
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+                          itemCount: items.length,
+                          itemBuilder: (context, index) => _MaterialCard(
+                            item: items[index],
+                            categoryName: items[index].categoryId == null
+                                ? null
+                                : store
+                                      .materialCategoryById(
+                                        items[index].categoryId!,
+                                      )
+                                      ?.name,
+                            onPlus: () => _adjust(store, items[index], 1),
+                            onMinus: () => _adjust(store, items[index], -1),
+                            onEdit: () => _openEditor(store, items[index]),
+                            onDelete: () => _delete(store, items[index]),
                           ),
                         ),
-                        TextButton(
-                          onPressed: () => _checkLow(store),
-                          child: const Text('Подробнее'),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
-              Expanded(
-                child: items.isEmpty
-                    ? EmptyState(
-                        icon: Icons.inventory_2_outlined,
-                        title: _selectedCategoryId == null
-                            ? (queryIsEmpty(store)
-                                  ? 'Склад пока пуст'
-                                  : 'Ничего не найдено')
-                            : 'В категории нет материалов',
-                        subtitle: _selectedCategoryId == null
-                            ? (queryIsEmpty(store)
-                                  ? 'Добавьте первый материал — трубы, отводы, фланцы, гайки и другое.'
-                                  : 'Попробуйте изменить запрос.')
-                            : 'Добавьте материалы в эту категорию.',
-                        actionLabel:
-                            _selectedCategoryId == null && queryIsEmpty(store)
-                            ? 'Добавить материал'
-                            : null,
-                        onAction:
-                            _selectedCategoryId == null && queryIsEmpty(store)
-                            ? () => _openEditor(store, null)
-                            : null,
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-                        itemCount: items.length,
-                        itemBuilder: (context, index) => _MaterialCard(
-                          item: items[index],
-                          categoryName: items[index].categoryId == null
-                              ? null
-                              : store
-                                    .materialCategoryById(
-                                      items[index].categoryId!,
-                                    )
-                                    ?.name,
-                          onPlus: () => _adjust(store, items[index], 1),
-                          onMinus: () => _adjust(store, items[index], -1),
-                          onEdit: () => _openEditor(store, items[index]),
-                          onDelete: () => _delete(store, items[index]),
-                        ),
-                      ),
-              ),
+              ],
             ],
           );
         },
@@ -261,9 +286,350 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     );
   }
 
+  /// Переключатель вкладок склада: Готовый запас / Склад материалов.
+  Widget _warehouseTabs() {
+    Widget tab(String label, int index) {
+      final selected = _tabIndex == index;
+      final scheme = Theme.of(context).colorScheme;
+      return Expanded(
+        child: GestureDetector(
+          onTap: () => setState(() => _tabIndex = index),
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? scheme.primary : scheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: selected
+                    ? scheme.onPrimary
+                    : scheme.onSurface.withValues(alpha: 0.7),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      child: Row(
+        children: [tab('Готовый запас', 0), tab('Склад материалов', 1)],
+      ),
+    );
+  }
+
+  Future<void> _adjustFinished(
+    AppStore store,
+    Product product,
+    double delta,
+  ) async {
+    final amount = await showDialog<double?>(
+      context: context,
+      builder: (dialogContext) => _AdjustProductDialog(
+        delta: delta,
+        productName: product.name,
+        currentStock: product.stock,
+      ),
+    );
+    if (amount == null || amount == 0 || !mounted) return;
+    final low = await store.adjustProductStock(
+      product.id,
+      delta > 0 ? amount : -amount,
+    );
+    if (!mounted) return;
+    if (delta < 0) {
+      await AlertController.instance.showLowStock(low, store.settings);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Поступление: +${fmt(amount)} шт — ${product.name}'),
+        ),
+      );
+    }
+  }
+
+  Widget _finishedStockList(AppStore store) {
+    final query = _finishedSearch.text.trim().toLowerCase().replaceAll('#', '');
+    final items = store.products.where((p) {
+      if (query.isEmpty) return true;
+      return p.name.toLowerCase().contains(query) ||
+          p.article.toLowerCase().contains(query);
+    }).toList();
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: TextField(
+            controller: _finishedSearch,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              hintText: 'Поиск по названию или артикулу...',
+              prefixIcon: Icon(Icons.search),
+            ),
+          ),
+        ),
+        if (store.lowFinishedProducts.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF421A1E),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Colors.redAccent.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    color: Colors.redAccent,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Готовых изделий ниже порога: ${store.lowFinishedProducts.length}',
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        Expanded(
+          child: items.isEmpty
+              ? const EmptyState(
+                  icon: Icons.inventory_2_outlined,
+                  title: 'Готовых изделий пока нет',
+                  subtitle: 'Произведите изделие в каталоге — оно появится здесь с остатком.',
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) => _FinishedCard(
+                    product: items[index],
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            ProductDetailScreen(productId: items[index].id),
+                      ),
+                    ),
+                    onPlus: () => _adjustFinished(store, items[index], 1),
+                    onMinus: () => _adjustFinished(store, items[index], -1),
+                  ),
+                ),
+        ),
+      ],
+    );
+  }
+
   bool queryIsEmpty(AppStore store) {
     return _search.text.trim().isEmpty;
   }
+}
+
+class _FinishedCard extends StatelessWidget {
+  final Product product;
+  final VoidCallback onTap;
+  final VoidCallback onPlus;
+  final VoidCallback onMinus;
+
+  const _FinishedCard({
+    required this.product,
+    required this.onTap,
+    required this.onPlus,
+    required this.onMinus,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final low = product.isLowFinished;
+    return Card(
+      color: low ? const Color(0xFF3A171B) : null,
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: low ? Colors.redAccent : Colors.transparent,
+          width: 1.5,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    low
+                        ? Icons.warning_amber_rounded
+                        : Icons.precision_manufacturing_outlined,
+                    color: low
+                        ? Colors.redAccent
+                        : Theme.of(context).colorScheme.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          product.name,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (product.article.isNotEmpty)
+                          Text(
+                            'Арт. ${product.article}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white60,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, color: Colors.white38),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                children: [
+                  _ChipInfo(
+                    label: 'Остаток',
+                    value: '${fmt(product.stock)} шт',
+                  ),
+                  _ChipInfo(
+                    label: 'Мин. порог',
+                    value: '${fmt(product.minStock)} шт',
+                  ),
+                  _ChipInfo(
+                    label: 'Обычная цена',
+                    value: money(product.effectiveRegularPrice),
+                  ),
+                  if (product.wholesalePrice != null)
+                    _ChipInfo(
+                      label: 'Оптовая',
+                      value: money(product.wholesalePrice!),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onMinus,
+                      icon: const Icon(Icons.remove),
+                      label: const Text('Списать'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                        side: const BorderSide(color: Colors.redAccent),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: onPlus,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Пополнить'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AdjustProductDialog extends StatefulWidget {
+  final double delta;
+  final String productName;
+  final double currentStock;
+
+  const _AdjustProductDialog({
+    required this.delta,
+    required this.productName,
+    required this.currentStock,
+  });
+
+  @override
+  State<_AdjustProductDialog> createState() => _AdjustProductDialogState();
+}
+
+class _AdjustProductDialogState extends State<_AdjustProductDialog> {
+  late final TextEditingController _amount;
+
+  @override
+  void initState() {
+    super.initState();
+    _amount = TextEditingController(text: '1');
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.delta > 0 ? 'Пополнение запаса' : 'Списание запаса'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${widget.productName} — текущий остаток ${fmt(widget.currentStock)} шт',
+        ),
+        const SizedBox(height: 12),
+        NumberField(
+          controller: _amount,
+          label: 'Количество',
+          suffix: 'шт',
+          autofocus: true,
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Отмена'),
+      ),
+      FilledButton(
+        onPressed: () {
+          final value = parseDouble(_amount.text);
+          if (value == null || value <= 0) return;
+          Navigator.pop(context, value);
+        },
+        child: Text(widget.delta > 0 ? 'Пополнить' : 'Списать'),
+      ),
+    ],
+  );
 }
 
 class _CategoryChip extends StatelessWidget {

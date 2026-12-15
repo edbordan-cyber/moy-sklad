@@ -1,22 +1,39 @@
 import '../utils.dart';
 
-/// Позиция в разделах «В заказе» или «На отправку».
+/// Статус оплаты позиции: unpaid / partial / paid.
+const String kPayUnpaid = 'unpaid';
+const String kPayPartial = 'partial';
+const String kPayPaid = 'paid';
+
+/// Статус наличия позиции: in_stock / in_production / waiting.
+const String kAvailInStock = 'in_stock';
+const String kAvailInProduction = 'in_production';
+const String kAvailWaiting = 'waiting';
+
+/// Позиция раздела «Готово к отгрузке» (Ready for shipment).
 /// Не списывает материалы со склада — это только учёт заказов клиентов.
 class OrderItem {
   final String id;
 
-  /// Название позиции (из каталога или введено вручную).
+  /// Название позиции (из каталога/склада или введено вручную).
   final String name;
 
   /// Ссылка на изделие из каталога (если выбрано из каталога).
   final String? productId;
+
+  /// Ссылка на материал со склада (если выбрано со склада).
+  final String? materialId;
   final int quantity;
   final String note;
 
-  /// Оплачено / Не оплачено.
-  final bool isPaid;
+  /// Статус оплаты: [kPayUnpaid] / [kPayPartial] / [kPayPaid].
+  final String payStatus;
 
-  /// true = раздел «На отправку», false = раздел «В заказе».
+  /// Статус наличия: [kAvailInStock] / [kAvailInProduction] / [kAvailWaiting].
+  final String availStatus;
+
+  /// true = «Готово к отгрузке». Поле сохранено для совместимости данных;
+  /// раздел «В заказе» удалён, все позиции относятся к отгрузке.
   final bool isShipping;
   final DateTime createdAt;
 
@@ -24,27 +41,37 @@ class OrderItem {
     required this.id,
     required this.name,
     this.productId,
+    this.materialId,
     required this.quantity,
     required this.note,
-    required this.isPaid,
+    required this.payStatus,
+    required this.availStatus,
     required this.isShipping,
     required this.createdAt,
   });
 
+  /// Совместимость со старым API: полностью оплачено.
+  bool get isPaid => payStatus == kPayPaid;
+
   factory OrderItem.create({
     required String name,
     String? productId,
+    String? materialId,
     required int quantity,
     required String note,
     required bool isShipping,
+    String payStatus = kPayUnpaid,
+    String availStatus = kAvailInStock,
   }) {
     return OrderItem(
       id: newId(),
       name: name.trim(),
       productId: productId,
+      materialId: materialId,
       quantity: quantity,
       note: note.trim(),
-      isPaid: false,
+      payStatus: payStatus,
+      availStatus: availStatus,
       isShipping: isShipping,
       createdAt: DateTime.now(),
     );
@@ -53,17 +80,24 @@ class OrderItem {
   OrderItem copyWith({
     String? name,
     String? productId,
+    String? materialId,
     int? quantity,
     String? note,
+    String? payStatus,
+    String? availStatus,
     bool? isPaid,
     bool? isShipping,
   }) => OrderItem(
     id: id,
     name: name ?? this.name,
     productId: productId ?? this.productId,
+    materialId: materialId ?? this.materialId,
     quantity: quantity ?? this.quantity,
     note: note ?? this.note,
-    isPaid: isPaid ?? this.isPaid,
+    payStatus: isPaid == null
+        ? (payStatus ?? this.payStatus)
+        : (isPaid ? kPayPaid : kPayUnpaid),
+    availStatus: availStatus ?? this.availStatus,
     isShipping: isShipping ?? this.isShipping,
     createdAt: createdAt,
   );
@@ -72,23 +106,33 @@ class OrderItem {
     'id': id,
     'name': name,
     'product_id': productId,
+    'material_id': materialId,
     'quantity': quantity,
     'note': note,
     'is_paid': isPaid ? 1 : 0,
     'is_shipping': isShipping ? 1 : 0,
+    'pay_status': payStatus,
+    'avail_status': availStatus,
     'created_at': createdAt.millisecondsSinceEpoch,
   };
 
-  factory OrderItem.fromMap(Map<String, Object?> m) => OrderItem(
-    id: m['id'] as String,
-    name: m['name'] as String,
-    productId: m['product_id'] as String?,
-    quantity: (m['quantity'] as num?)?.toInt() ?? 1,
-    note: m['note'] as String? ?? '',
-    isPaid: (m['is_paid'] as num?)?.toInt() == 1,
-    isShipping: (m['is_shipping'] as num?)?.toInt() == 1,
-    createdAt: DateTime.fromMillisecondsSinceEpoch(
-      (m['created_at'] as num?)?.toInt() ?? 0,
-    ),
-  );
+  factory OrderItem.fromMap(Map<String, Object?> m) {
+    final legacyPaid = (m['is_paid'] as num?)?.toInt() == 1;
+    final payStatus =
+        (m['pay_status'] as String?) ?? (legacyPaid ? kPayPaid : kPayUnpaid);
+    return OrderItem(
+      id: m['id'] as String,
+      name: m['name'] as String,
+      productId: m['product_id'] as String?,
+      materialId: m['material_id'] as String?,
+      quantity: (m['quantity'] as num?)?.toInt() ?? 1,
+      note: m['note'] as String? ?? '',
+      payStatus: payStatus,
+      availStatus: (m['avail_status'] as String?) ?? kAvailInStock,
+      isShipping: true,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(
+        (m['created_at'] as num?)?.toInt() ?? 0,
+      ),
+    );
+  }
 }

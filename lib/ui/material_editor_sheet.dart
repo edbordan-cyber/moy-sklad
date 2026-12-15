@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../data/app_store.dart';
 import '../models/material_item.dart';
 import '../utils.dart';
+import 'product_detail_screen.dart';
 import 'widgets.dart';
 
 /// Форма добавления / редактирования материала.
@@ -22,7 +23,6 @@ class _MaterialEditorSheetState extends State<MaterialEditorSheet> {
   late final TextEditingController _stock;
   late final TextEditingController _price;
   late final TextEditingController _threshold;
-  late final TextEditingController _compatTags;
   late String _unit;
   String? _selectedCategoryId;
 
@@ -40,9 +40,6 @@ class _MaterialEditorSheetState extends State<MaterialEditorSheet> {
     );
     _unit = item?.unit ?? units.first;
     _selectedCategoryId = item?.categoryId;
-    _compatTags = TextEditingController(
-      text: item?.compatibilityTags ?? '',
-    );
   }
 
   @override
@@ -51,7 +48,6 @@ class _MaterialEditorSheetState extends State<MaterialEditorSheet> {
     _stock.dispose();
     _price.dispose();
     _threshold.dispose();
-    _compatTags.dispose();
     super.dispose();
   }
 
@@ -64,7 +60,8 @@ class _MaterialEditorSheetState extends State<MaterialEditorSheet> {
       price: parseDouble(_price.text)!,
       minThreshold: parseDouble(_threshold.text)!,
       categoryId: _selectedCategoryId,
-      compatibilityTags: _compatTags.text,
+      // Скрытые прежние теги совместимости сохраняем без UI.
+      compatibilityTags: widget.item?.compatibilityTags ?? '',
     );
     final result = widget.item == null
         ? item
@@ -75,7 +72,7 @@ class _MaterialEditorSheetState extends State<MaterialEditorSheet> {
             price: item.price,
             minThreshold: item.minThreshold,
             categoryId: _selectedCategoryId,
-            compatibilityTags: _compatTags.text,
+            compatibilityTags: widget.item!.compatibilityTags,
           );
     Navigator.pop(context, result);
   }
@@ -98,6 +95,50 @@ class _MaterialEditorSheetState extends State<MaterialEditorSheet> {
         ),
       ],
       onChanged: (value) => setState(() => _selectedCategoryId = value),
+    );
+  }
+
+  /// Обратная связь компонентов: готовые изделия, использующие этот материал.
+  Widget _usedInProducts(AppStore store) {
+    final materialId = widget.item!.id;
+    final usedIn = store.products
+        .where((p) => p.components.any((c) => c.materialId == materialId))
+        .toList();
+    if (usedIn.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text(
+          'Материал пока не используется ни в одном готовом изделии.',
+          style: TextStyle(color: Colors.white60, fontSize: 13),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: usedIn.map((product) {
+        final component = product.components.firstWhere(
+          (c) => c.materialId == materialId,
+        );
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.precision_manufacturing_outlined),
+          title: Text(product.name),
+          subtitle: Text(
+            'Расход ${fmt(component.quantity)} ${component.unit} на изделие'
+            '${product.article.isEmpty ? '' : ' • Арт. ${product.article}'}',
+          ),
+          trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+          onTap: () {
+            final nav = Navigator.of(context);
+            nav.pop();
+            nav.push(
+              MaterialPageRoute(
+                builder: (_) => ProductDetailScreen(productId: product.id),
+              ),
+            );
+          },
+        );
+      }).toList(),
     );
   }
 
@@ -169,15 +210,12 @@ class _MaterialEditorSheetState extends State<MaterialEditorSheet> {
                 suffix: _unit,
                 helperText: 'При остатке ниже или равном порогу будет тревога',
               ),
-              const SizedBox(height: 14),
-              TextFormField(
-                controller: _compatTags,
-                decoration: const InputDecoration(
-                  labelText: 'Теги совместимости',
-                  hintText: 'Например: Audi, Q7, 4M',
-                  helperText: 'Через запятую; передаются изделиям при автозаполнении',
-                ),
-              ),
+              if (widget.item != null) ...[
+                const SizedBox(height: 20),
+                const SectionTitle('Используется в готовых изделиях'),
+                const SizedBox(height: 8),
+                _usedInProducts(store),
+              ],
               const SizedBox(height: 24),
               FilledButton.icon(
                 onPressed: () => _save(store),

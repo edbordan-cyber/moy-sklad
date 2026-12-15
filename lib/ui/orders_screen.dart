@@ -3,152 +3,119 @@ import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
 import '../models/order_item.dart';
-import '../models/product.dart';
-import '../theme.dart';
 import '../utils.dart';
-import 'product_detail_screen.dart';
 import 'widgets.dart';
 
-/// Экран заказов: «В заказе» (isShipping=false) или «На отправку» (isShipping=true).
-/// Добавление/перемещение позиций НЕ списывает материалы со склада.
-class OrdersScreen extends StatefulWidget {
-  final bool isShipping;
+/// Раздел «Готово к отгрузке» (Ready for shipment).
+/// Позиции добавляются из каталога, со склада или вручную и не списывают
+/// материалы: списание работает только вручную на складе/в производстве.
+class OrdersScreen extends StatelessWidget {
+  const OrdersScreen({super.key});
 
-  const OrdersScreen({super.key, required this.isShipping});
-
-  @override
-  State<OrdersScreen> createState() => _OrdersScreenState();
-}
-
-class _OrdersScreenState extends State<OrdersScreen> {
-  final _nameController = TextEditingController();
-  final _quantityController = TextEditingController(text: '1');
-  final _noteController = TextEditingController();
-  String? _selectedProductId;
-  Product? _selectedProduct;
-
-  @override
-  void dispose() {
-    _nameController.dispose();
-    _quantityController.dispose();
-    _noteController.dispose();
-    super.dispose();
-  }
-
-  List<OrderItem> get _items {
-    final store = context.read<AppStore>();
-    return widget.isShipping
-        ? store.orderItemsInShipping
-        : store.orderItemsInOrder;
-  }
-
-  String get _sectionTitle => widget.isShipping ? 'На отправку' : 'В заказе';
-
-  Future<void> _addItem(AppStore store) async {
-    final name = _nameController.text.trim();
-    if (name.isEmpty && _selectedProduct == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Выберите изделие или введите название')),
-      );
-      return;
-    }
-    final quantity = int.tryParse(_quantityController.text.trim()) ?? 0;
-    if (quantity <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Укажите количество больше нуля')),
-      );
-      return;
-    }
-
-    final item = OrderItem.create(
-      name: _selectedProduct?.name ?? name,
-      productId: _selectedProduct?.id,
-      quantity: quantity,
-      note: _noteController.text.trim(),
-      isShipping: widget.isShipping,
-    );
-    await store.saveOrderItem(item);
-
-    _nameController.clear();
-    _quantityController.text = '1';
-    _noteController.clear();
-    setState(() {
-      _selectedProduct = null;
-      _selectedProductId = null;
-    });
-
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Позиция добавлена в «$_sectionTitle»')),
-    );
-  }
-
-  Future<void> _deleteItem(AppStore store, String id) async {
+  Future<void> _delete(
+    BuildContext context,
+    AppStore store,
+    OrderItem item,
+  ) async {
     final ok = await confirmAction(
       context,
       title: 'Удалить позицию?',
-      message: 'Позиция будет удалена из «$_sectionTitle».',
+      message: '«${item.name}» будет удалена из раздела отгрузки.',
     );
-    if (!ok || !mounted) return;
-    await store.deleteOrderItem(id);
+    if (!ok) return;
+    await store.deleteOrderItem(item.id);
   }
 
-  Future<void> _moveItem(AppStore store, String id) async {
-    final target = widget.isShipping ? 'В заказе' : 'На отправку';
-    final ok = await confirmAction(
-      context,
-      title: 'Переместить в «$target»?',
-      message: 'Позиция будет перенесена в другой раздел. Материалы со склада не списываются.',
-      confirmLabel: 'Переместить',
-      danger: false,
-    );
-    if (!ok || !mounted) return;
-    if (widget.isShipping) {
-      await store.moveOrderItemToOrder(id);
-    } else {
-      await store.moveOrderItemToShipping(id);
-    }
-  }
+  Color _payColor(String status) => switch (status) {
+    kPayPaid => Colors.greenAccent,
+    kPayPartial => Colors.amberAccent,
+    _ => Colors.redAccent,
+  };
 
-  Future<void> _togglePaid(AppStore store, String id, bool current) async {
-    await store.toggleOrderItemPaid(id, !current);
-  }
+  String _payLabel(String status) => switch (status) {
+    kPayPaid => 'Оплачено',
+    kPayPartial => 'Частично',
+    _ => 'Не оплачено',
+  };
 
-  Future<void> _pickProductFromCatalog(AppStore store) async {
-    final result = await Navigator.push<String?>(
-      context,
-      MaterialPageRoute<String?>(
-        builder: (_) => _ProductPickerScreen(store: store),
+  IconData _payIcon(String status) => switch (status) {
+    kPayPaid => Icons.check_circle,
+    kPayPartial => Icons.timelapse,
+    _ => Icons.pending,
+  };
+
+  Color _availColor(String status) => switch (status) {
+    kAvailInStock => Colors.greenAccent,
+    kAvailInProduction => Colors.lightBlueAccent,
+    _ => Colors.grey,
+  };
+
+  String _availLabel(String status) => switch (status) {
+    kAvailInStock => 'В наличии',
+    kAvailInProduction => 'В производстве',
+    _ => 'Ожидает',
+  };
+
+  IconData _availIcon(String status) => switch (status) {
+    kAvailInStock => Icons.inventory_2,
+    kAvailInProduction => Icons.precision_manufacturing,
+    _ => Icons.schedule,
+  };
+
+  Widget _statusChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+    required String tooltip,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.15),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: color, width: 1.5),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: color),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
-    if (result == null || !mounted) return;
-    final product = store.productById(result);
-    if (product == null || !mounted) return;
-    setState(() {
-      _selectedProduct = product;
-      _selectedProductId = product.id;
-      _nameController.text = product.name;
-    });
   }
 
-  Widget _buildItemCard(OrderItem item, AppStore store) {
-    final product = item.productId != null
-        ? store.productById(item.productId!)
-        : null;
-    final isPaid = item.isPaid;
+  Widget _itemCard(BuildContext context, AppStore store, OrderItem item) {
+    final source = item.productId != null
+        ? 'Из каталога'
+        : item.materialId != null
+        ? 'Со склада'
+        : 'Вручную';
     return Card(
-      color: AppThemeCard.color(
-        AppThemeKind.values[store.settings.themeIndex %
-            AppThemeKind.values.length],
-      ),
       margin: const EdgeInsets.symmetric(vertical: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Column(
@@ -163,105 +130,54 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      if (product != null)
-                        Text(
-                          'Из каталога • Себест. ${money(product.cost)}',
-                          style: const TextStyle(
-                            color: Colors.white60,
-                            fontSize: 12,
-                          ),
+                      Text(
+                        '$source • ${dateTimeStr(item.createdAt)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.white60,
                         ),
+                      ),
                       if (item.note.isNotEmpty)
                         Text(
                           item.note,
                           style: const TextStyle(
-                            color: Colors.white54,
                             fontSize: 13,
+                            color: Colors.white54,
                             fontStyle: FontStyle.italic,
                           ),
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                     ],
                   ),
                 ),
-                Column(
-                  children: [
-                    Text(
-                      '${item.quantity} шт',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    // Переключатель статуса оплаты
-                    GestureDetector(
-                      onTap: () => _togglePaid(store, item.id, isPaid),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isPaid
-                              ? Colors.green.withValues(alpha: 0.2)
-                              : Colors.red.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isPaid
-                                ? Colors.greenAccent
-                                : Colors.redAccent,
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              isPaid ? Icons.check_circle : Icons.pending,
-                              size: 16,
-                              color: isPaid
-                                  ? Colors.greenAccent
-                                  : Colors.redAccent,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              isPaid ? 'Оплачено' : 'Не оплачено',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: isPaid
-                                    ? Colors.greenAccent
-                                    : Colors.redAccent,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
+                Text(
+                  '${item.quantity} шт',
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
-                TextButton.icon(
-                  onPressed: () => _moveItem(store, item.id),
-                  icon: Icon(
-                    widget.isShipping
-                        ? Icons.shopping_cart
-                        : Icons.local_shipping,
-                    size: 18,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                  label: Text(
-                    widget.isShipping ? 'В заказе' : 'На отправку',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
+                _statusChip(
+                  icon: _payIcon(item.payStatus),
+                  label: _payLabel(item.payStatus),
+                  color: _payColor(item.payStatus),
+                  tooltip: 'Статус оплаты — нажмите, чтобы изменить',
+                  onTap: () => store.cycleOrderPayStatus(item.id),
+                ),
+                _statusChip(
+                  icon: _availIcon(item.availStatus),
+                  label: _availLabel(item.availStatus),
+                  color: _availColor(item.availStatus),
+                  tooltip: 'Статус наличия — нажмите, чтобы изменить',
+                  onTap: () => store.cycleOrderAvailStatus(item.id),
                 ),
                 const Spacer(),
                 IconButton(
@@ -270,7 +186,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     color: Colors.redAccent,
                   ),
                   tooltip: 'Удалить',
-                  onPressed: () => _deleteItem(store, item.id),
+                  onPressed: () => _delete(context, store, item),
                 ),
               ],
             ),
@@ -283,93 +199,96 @@ class _OrdersScreenState extends State<OrdersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_sectionTitle),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline),
-            tooltip: 'Добавить позицию',
-            onPressed: () => _showAddDialog(context.read<AppStore>()),
-          ),
-        ],
-      ),
-      body: Consumer<AppStore>(
-        builder: (context, store, _) {
-          final items = _items;
-          if (items.isEmpty) {
-            return EmptyState(
-              icon: widget.isShipping
-                  ? Icons.local_shipping
-                  : Icons.shopping_cart,
-              title: widget.isShipping
-                  ? 'Ничего не отправляется'
-                  : 'Нет позиций в заказе',
-              subtitle: widget.isShipping
-                  ? 'Переместите позиции из «В заказе» или создайте новые.'
-                  : 'Добавьте первые позиции из каталога или вручную.',
-              actionLabel: 'Добавить позицию',
-              onAction: () => _showAddDialog(store),
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 80),
-            itemCount: items.length,
-            itemBuilder: (context, index) =>
-                _buildItemCard(items[index], store),
-          );
-        },
-      ),
+      appBar: AppBar(title: const Text('Готово к отгрузке')),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddDialog(context.read<AppStore>()),
+        onPressed: () => _showAdd(context),
         icon: const Icon(Icons.add),
         label: const Text('Добавить позицию'),
       ),
-    );
-  }
-
-  void _showAddDialog(AppStore store) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => _AddOrderItemDialog(
-        store: store,
-        isShipping: widget.isShipping,
-        onAdded: () {
-          _nameController.clear();
-          _quantityController.text = '1';
-          _noteController.clear();
-          setState(() {
-            _selectedProduct = null;
-            _selectedProductId = null;
-          });
+      body: Consumer<AppStore>(
+        builder: (context, store, _) {
+          if (store.loading) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final items = store.orderItemsInShipping;
+          if (items.isEmpty) {
+            return EmptyState(
+              icon: Icons.local_shipping_outlined,
+              title: 'Пока ничего не отправляется',
+              subtitle: 'Добавьте готовое изделие или позицию со склада, либо введите название вручную.',
+              actionLabel: 'Добавить позицию',
+              onAction: () => _showAdd(context),
+            );
+          }
+          final unpaid = items.where((o) => o.payStatus == kPayUnpaid).length;
+          final partial = items.where((o) => o.payStatus == kPayPartial).length;
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Row(
+                  children: [
+                    const Icon(Icons.local_shipping_outlined, size: 18),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Позиций: ${items.length} • Не оплачено: $unpaid • Частично: $partial',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) =>
+                      _itemCard(context, store, items[index]),
+                ),
+              ),
+            ],
+          );
         },
       ),
     );
   }
+
+  void _showAdd(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => const _AddOrderItemSheet(),
+    );
+  }
 }
 
-/// Диалог добавления позиции заказа.
-class _AddOrderItemDialog extends StatefulWidget {
-  final AppStore store;
-  final bool isShipping;
-  final VoidCallback onAdded;
+/// Источник позиции для выбора: название, подпись, ссылки и тег для автозаполнения.
+typedef _SourceEntry = ({
+  String name,
+  String subtitle,
+  String? productId,
+  String? materialId,
+  String tag,
+});
 
-  const _AddOrderItemDialog({
-    required this.store,
-    required this.isShipping,
-    required this.onAdded,
-  });
+class _AddOrderItemSheet extends StatefulWidget {
+  const _AddOrderItemSheet();
 
   @override
-  State<_AddOrderItemDialog> createState() => _AddOrderItemDialogState();
+  State<_AddOrderItemSheet> createState() => _AddOrderItemSheetState();
 }
 
-class _AddOrderItemDialogState extends State<_AddOrderItemDialog> {
+class _AddOrderItemSheetState extends State<_AddOrderItemSheet> {
   final _nameController = TextEditingController();
   final _quantityController = TextEditingController(text: '1');
   final _noteController = TextEditingController();
-  String? _selectedProductId;
-  Product? _selectedProduct;
+  String? _productId;
+  String? _materialId;
+  String _sourceTag = '';
   bool _busy = false;
 
   @override
@@ -380,9 +299,111 @@ class _AddOrderItemDialogState extends State<_AddOrderItemDialog> {
     super.dispose();
   }
 
+  void _applySource(AppStore store, _SourceEntry entry) {
+    setState(() {
+      _productId = entry.productId;
+      _materialId = entry.materialId;
+      _sourceTag = entry.tag;
+      _nameController.text = entry.name;
+      // Автозаполнение тегов: если включено и примечание пусто — подставляем тег источника.
+      if (store.settings.autoFillCompatibility &&
+          _noteController.text.trim().isEmpty &&
+          entry.tag.isNotEmpty) {
+        _noteController.text = entry.tag;
+      }
+    });
+  }
+
+  Future<void> _pickFromCatalog(AppStore store) async {
+    final entry = await Navigator.push<_SourceEntry?>(
+      context,
+      MaterialPageRoute<_SourceEntry?>(
+        builder: (_) => _SourcePickerScreen(
+          title: 'Изделия каталога',
+          emptyText: 'Каталог пуст. Сначала добавьте изделия.',
+          entries: store.products
+              .map(
+                (p) => (
+                  name: p.name,
+                  subtitle: [
+                    if (p.article.isNotEmpty) 'Арт. ${p.article}',
+                    'Обычная цена ${money(p.effectiveRegularPrice)}',
+                    'Запас ${fmt(p.stock)} шт',
+                  ].join(' • '),
+                  productId: p.id,
+                  materialId: null,
+                  tag: p.article.isEmpty ? '' : 'Арт. ${p.article}',
+                ),
+              )
+              .toList(),
+        ),
+      ),
+    );
+    if (entry == null || !mounted) return;
+    _applySource(store, entry);
+  }
+
+  Future<void> _pickFromWarehouse(AppStore store) async {
+    final entry = await Navigator.push<_SourceEntry?>(
+      context,
+      MaterialPageRoute<_SourceEntry?>(
+        builder: (_) => _SourcePickerScreen(
+          title: 'Склад материалов',
+          emptyText: 'Склад материалов пуст. Сначала добавьте материалы.',
+          entries: store.materials
+              .map(
+                (m) => (
+                  name: m.name,
+                  subtitle:
+                      'Остаток ${fmt(m.stock)} ${m.unit} • ${money(m.price)}',
+                  productId: null,
+                  materialId: m.id,
+                  tag: '',
+                ),
+              )
+              .toList(),
+        ),
+      ),
+    );
+    if (entry == null || !mounted) return;
+    _applySource(store, entry);
+  }
+
+  Future<void> _save(AppStore store) async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Выберите позицию или введите название')),
+      );
+      return;
+    }
+    final quantity = int.tryParse(_quantityController.text.trim()) ?? 0;
+    if (quantity <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Укажите количество больше нуля')),
+      );
+      return;
+    }
+    setState(() => _busy = true);
+    final item = OrderItem.create(
+      name: name,
+      productId: _productId,
+      materialId: _materialId,
+      quantity: quantity,
+      note: _noteController.text.trim(),
+      isShipping: true,
+    );
+    await store.saveOrderItem(item);
+    if (!mounted) return;
+    Navigator.pop(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Позиция добавлена в «Готово к отгрузке»')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final section = widget.isShipping ? 'На отправку' : 'В заказе';
+    final store = context.watch<AppStore>();
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -395,57 +416,42 @@ class _AddOrderItemDialogState extends State<_AddOrderItemDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              'Добавить позицию в «$section»',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            const Text(
+              'Добавить позицию',
+              style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Позиция не списывает материалы со склада.',
+              style: TextStyle(fontSize: 12, color: Colors.white60),
             ),
             const SizedBox(height: 18),
-            ListTile(
-              leading: const Icon(Icons.search),
-              title: const Text('Выбрать из каталога изделий'),
-              subtitle: const Text('Подбор готового изделия с названием'),
-              trailing: _selectedProduct != null
-                  ? Chip(
-                      label: Text(_selectedProduct!.name),
-                      onDeleted: () => setState(() {
-                        _selectedProduct = null;
-                        _selectedProductId = null;
-                        _nameController.clear();
-                      }),
-                    )
-                  : null,
-              onTap: () async {
-                final result = await Navigator.push<String?>(
-                  context,
-                  MaterialPageRoute<String?>(
-                    builder: (_) => _ProductPickerScreen(store: widget.store),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickFromCatalog(store),
+                    icon: const Icon(Icons.precision_manufacturing_outlined),
+                    label: const Text('Из каталога'),
                   ),
-                );
-                if (result == null || !mounted) return;
-                final product = widget.store.productById(result);
-                if (product == null || !mounted) return;
-                setState(() {
-                  _selectedProduct = product;
-                  _selectedProductId = product.id;
-                  _nameController.text = product.name;
-                });
-              },
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickFromWarehouse(store),
+                    icon: const Icon(Icons.inventory_2_outlined),
+                    label: const Text('Со склада'),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 14),
             TextFormField(
               controller: _nameController,
               decoration: const InputDecoration(
-                labelText: 'Название позиции (вручную)',
-                hintText: 'Например: Стол из дуба, 2 шт.',
+                labelText: 'Название позиции',
+                hintText: 'Выберите выше или введите вручную',
               ),
-              onChanged: (_) {
-                if (_nameController.text.isNotEmpty) {
-                  setState(() {
-                    _selectedProduct = null;
-                    _selectedProductId = null;
-                  });
-                }
-              },
             ),
             const SizedBox(height: 14),
             Row(
@@ -458,13 +464,12 @@ class _AddOrderItemDialogState extends State<_AddOrderItemDialog> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                SizedBox(
-                  width: 100,
+                Expanded(
                   child: TextFormField(
                     controller: _noteController,
                     decoration: const InputDecoration(
                       labelText: 'Примечание',
-                      hintText: 'Комментарий',
+                      hintText: 'Комментарий / тег',
                     ),
                   ),
                 ),
@@ -482,47 +487,7 @@ class _AddOrderItemDialogState extends State<_AddOrderItemDialog> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: _busy
-                        ? null
-                        : () async {
-                            final name = _nameController.text.trim();
-                            if (name.isEmpty && _selectedProduct == null) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Выберите изделие или введите название',
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            final quantity =
-                                int.tryParse(_quantityController.text.trim()) ??
-                                0;
-                            if (quantity <= 0) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Укажите количество больше нуля',
-                                  ),
-                                ),
-                              );
-                              return;
-                            }
-                            setState(() => _busy = true);
-                            final item = OrderItem.create(
-                              name: _selectedProduct?.name ?? name,
-                              productId: _selectedProduct?.id,
-                              quantity: quantity,
-                              note: _noteController.text.trim(),
-                              isShipping: widget.isShipping,
-                            );
-                            await widget.store.saveOrderItem(item);
-                            if (!mounted) return;
-                            setState(() => _busy = false);
-                            Navigator.pop(context);
-                            widget.onAdded();
-                          },
+                    onPressed: _busy ? null : () => _save(store),
                     icon: _busy
                         ? const SizedBox(
                             width: 16,
@@ -542,55 +507,47 @@ class _AddOrderItemDialogState extends State<_AddOrderItemDialog> {
   }
 }
 
-/// Экран выбора изделия из каталога для добавления в заказ.
-class _ProductPickerScreen extends StatelessWidget {
-  final AppStore store;
+/// Экран выбора источника позиции (каталог или склад).
+class _SourcePickerScreen extends StatelessWidget {
+  final String title;
+  final String emptyText;
+  final List<_SourceEntry> entries;
 
-  const _ProductPickerScreen({required this.store});
+  const _SourcePickerScreen({
+    required this.title,
+    required this.emptyText,
+    required this.entries,
+  });
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Выберите изделие')),
-      body: Consumer<AppStore>(
-        builder: (context, store, _) {
-          final products = store.products;
-          if (products.isEmpty) {
-            return const EmptyState(
-              icon: Icons.precision_manufacturing_outlined,
-              title: 'Каталог пуст',
-              subtitle: 'Сначала добавьте изделия в разделе «Каталог».',
-            );
-          }
-          return ListView.builder(
-            itemCount: products.length,
-            itemBuilder: (context, index) {
-              final product = products[index];
-              return ListTile(
-                leading: product.photos.isNotEmpty
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: StoredImage(fileName: product.photos.first),
-                        ),
-                      )
-                    : const CircleAvatar(
-                        child: Icon(Icons.inventory_2, size: 20),
-                      ),
-                title: Text(product.name),
-                subtitle: Text(
-                  'Себест. ${money(product.cost)} • Продажа ${money(product.salePrice)}',
-                  style: const TextStyle(fontSize: 12, color: Colors.white60),
-                ),
-                trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                onTap: () => Navigator.pop(context, product.id),
-              );
-            },
-          );
-        },
-      ),
+      appBar: AppBar(title: Text(title)),
+      body: entries.isEmpty
+          ? EmptyState(icon: Icons.search_off, title: emptyText, subtitle: '')
+          : ListView.builder(
+              itemCount: entries.length,
+              itemBuilder: (context, index) {
+                final e = entries[index];
+                return ListTile(
+                  leading: CircleAvatar(
+                    child: Icon(
+                      e.productId != null
+                          ? Icons.precision_manufacturing_outlined
+                          : Icons.inventory_2_outlined,
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(e.name),
+                  subtitle: Text(
+                    e.subtitle,
+                    style: const TextStyle(fontSize: 12, color: Colors.white60),
+                  ),
+                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+                  onTap: () => Navigator.pop(context, e),
+                );
+              },
+            ),
     );
   }
 }
