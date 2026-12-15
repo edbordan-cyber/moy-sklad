@@ -12,8 +12,14 @@ mkdir -p android/app/src/main/kotlin/com/antigem/moy_sklad
 cp android_custom/MainActivity.kt android/app/src/main/kotlin/com/antigem/moy_sklad/MainActivity.kt
 cp android_custom/DownloadChannel.kt android/app/src/main/kotlin/com/antigem/moy_sklad/DownloadChannel.kt
 
-sed -i 's/flutter\.compileSdkVersion/36/g' android/app/build.gradle.kts
-sed -i '/compileSdkVersion/s/=.*/= 36/' android/app/build.gradle.kts
+python3 -c "
+import re
+p = 'android/app/build.gradle.kts'
+with open(p) as f: c = f.read()
+c = re.sub(r'compileSdk\s*=\s*[\w\.]+', 'compileSdk = 36', c)
+c = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', c)
+with open(p, 'w') as f: f.write(c)
+"
 
 "$FLUTTER" pub get
 "$FLUTTER" analyze lib/ --no-fatal-infos --no-fatal-warnings
