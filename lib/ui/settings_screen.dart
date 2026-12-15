@@ -148,23 +148,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Widget _themeColorDot(AppThemeKind kind, int themeIndex) {
-    final colors = {
-      AppThemeKind.emerald: const Color(0xFF00BFA5),
-      AppThemeKind.graphite: const Color(0xFF3B82F6),
-      AppThemeKind.daylight: const Color(0xFF00BFA5),
-      AppThemeKind.amber: const Color(0xFFF59E0B),
-      AppThemeKind.ocean: const Color(0xFF06B6D4),
-    };
-    return Container(
-      width: 24,
-      height: 24,
-      decoration: BoxDecoration(
-        color: colors[kind],
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: Colors.white,
-          width: themeIndex == AppThemeKind.values.indexOf(kind) ? 3 : 0,
+  /// Превью темы: градиентная плашка с названием и подзаголовком.
+  Widget _themePreview(
+    BuildContext context,
+    AppThemeKind kind,
+    bool isSelected,
+    VoidCallback onTap,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 150,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: isSelected
+                ? scheme.primary
+                : scheme.outline.withValues(alpha: 0.35),
+            width: isSelected ? 2.5 : 1,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(17),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                height: 52,
+                decoration: BoxDecoration(gradient: AppTheme.gradient(kind)),
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                      ),
+                      if (isSelected)
+                        const Icon(
+                          Icons.check_circle,
+                          size: 18,
+                          color: Colors.white,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                color: scheme.surface,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      kind.label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    Text(
+                      kind.subtitle,
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: scheme.onSurface.withValues(alpha: 0.6),
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -182,7 +246,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           body: ListView(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
             children: [
-              const SectionTitle('Оформление (цветовая схема)'),
+              const SectionTitle('Оформление и тема'),
               const SizedBox(height: 10),
               Card(
                 color: AppThemeCard.color(currentTheme),
@@ -191,58 +255,155 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   children: [
                     const ListTile(
                       leading: Icon(Icons.palette_outlined),
-                      title: Text('Цветовая схема приложения'),
-                      subtitle: Text('Выберите одну из 5 тем оформления'),
+                      title: Text('Дизайнерские темы'),
+                      subtitle: Text(
+                        '8 тем с градиентами для фона, шапки и кнопок',
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 16,
-                      runSpacing: 16,
-                      children: AppThemeKind.values.map((kind) {
-                        final isSelected =
-                            settings.themeIndex ==
-                            AppThemeKind.values.indexOf(kind);
-                        return GestureDetector(
-                          onTap: () async {
-                            await store.updateSettings(
-                              settings.copyWith(
-                                themeIndex: AppThemeKind.values.indexOf(kind),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: AppThemeKind.values.map((kind) {
+                          final isSelected =
+                              settings.themeIndex ==
+                              AppThemeKind.values.indexOf(kind);
+                          return _themePreview(
+                            context,
+                            kind,
+                            isSelected,
+                            () async {
+                              await store.updateSettings(
+                                settings.copyWith(
+                                  themeIndex: AppThemeKind.values.indexOf(kind),
+                                ),
+                              );
+                            },
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    const ListTile(
+                      leading: Icon(Icons.color_lens_outlined),
+                      title: Text('Акцентный цвет'),
+                      subtitle: Text('Кнопки, активные вкладки и выделение'),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          GestureDetector(
+                            onTap: () async {
+                              await store.updateSettings(
+                                settings.copyWith(clearAccentColor: true),
+                              );
+                            },
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: AppTheme.gradient(currentTheme),
+                                border: Border.all(
+                                  color: settings.accentColor == null
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Theme.of(context).colorScheme.outline
+                                            .withValues(alpha: 0.4),
+                                  width: settings.accentColor == null ? 3 : 1,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.auto_awesome,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          ...kAccentPalette.map((argb) {
+                            final selected = settings.accentColor == argb;
+                            return GestureDetector(
+                              onTap: () async {
+                                await store.updateSettings(
+                                  settings.copyWith(accentColor: argb),
+                                );
+                              },
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Color(argb),
+                                  border: Border.all(
+                                    color: selected
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context).colorScheme.outline
+                                              .withValues(alpha: 0.4),
+                                    width: selected ? 3 : 1,
+                                  ),
+                                ),
+                                child: selected
+                                    ? const Icon(
+                                        Icons.check,
+                                        size: 18,
+                                        color: Colors.white,
+                                      )
+                                    : null,
                               ),
                             );
-                          },
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _themeColorDot(kind, settings.themeIndex),
-                              const SizedBox(height: 6),
-                              Text(
-                                kind.label,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: isSelected
-                                      ? Theme.of(context).colorScheme.primary
-                                      : Colors.white70,
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
+                          }),
+                        ],
                       ),
+                    ),
+                    const Divider(height: 1),
+                    const ListTile(
+                      leading: Icon(Icons.apps_outlined),
+                      title: Text('Стиль иконок'),
+                      subtitle: Text('Контурные, залитые или двухцветные'),
+                    ),
+                    RadioListTile<int>(
+                      title: const Text('Контурные (стиль iOS / SF Symbols)'),
+                      value: 0,
+                      groupValue: settings.iconStyle,
+                      onChanged: (v) async {
+                        if (v == null) return;
+                        await store.updateSettings(
+                          settings.copyWith(iconStyle: v),
+                        );
+                      },
+                    ),
+                    RadioListTile<int>(
+                      title: const Text('Залитые / объёмные'),
+                      value: 1,
+                      groupValue: settings.iconStyle,
+                      onChanged: (v) async {
+                        if (v == null) return;
+                        await store.updateSettings(
+                          settings.copyWith(iconStyle: v),
+                        );
+                      },
+                    ),
+                    RadioListTile<int>(
+                      title: const Text('Двухцветные с градиентом'),
+                      value: 2,
+                      groupValue: settings.iconStyle,
+                      onChanged: (v) async {
+                        if (v == null) return;
+                        await store.updateSettings(
+                          settings.copyWith(iconStyle: v),
+                        );
+                      },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                       child: Text(
-                        'Текущая: ${currentTheme.label}',
+                        'Текущая тема: ${currentTheme.label}',
                         style: TextStyle(
-                          color: Colors.white60,
+                          color: Theme.of(context).colorScheme.onSurface
+                              .withValues(alpha: 0.6),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),

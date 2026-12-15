@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 2;
+  static const int schemaVersion = 3;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -51,6 +51,9 @@ class AppDatabase {
         for (final sql in _schemaV2) {
           batch.execute(sql);
         }
+        for (final sql in _schemaV3) {
+          batch.execute(sql);
+        }
         await batch.commit(noResult: true);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
@@ -66,6 +69,12 @@ class AppDatabase {
           await db.execute(
             'ALTER TABLE app_settings ADD COLUMN theme_index INTEGER DEFAULT 0',
           );
+        }
+        // Миграция на версию 3: иконка и цвет папок каталога.
+        if (oldVersion < 3) {
+          for (final sql in _schemaV3) {
+            await db.execute(sql);
+          }
         }
       },
     );
@@ -189,6 +198,12 @@ class AppDatabase {
     'CREATE INDEX IF NOT EXISTS idx_order_items_created ON order_items(created_at)',
   ];
 
+  /// Миграция версии 3: иконка и цвет папок каталога.
+  static const List<String> _schemaV3 = [
+    'ALTER TABLE product_categories ADD COLUMN icon TEXT',
+    'ALTER TABLE product_categories ADD COLUMN color INTEGER',
+  ];
+
   // ---------------------------------------------------------------- категории материалов
   Future<List<MaterialCategory>> getMaterialCategories() async {
     final rows = await (await database).query(
@@ -293,19 +308,32 @@ class AppDatabase {
   }
 
   Future<void> deleteProductCategory(String id) async {
-    // Удаляем категорию и все дочерние (внешний ключ с ON DELETE CASCADE).
-    // Ссылки из продуктов на удалённую категорию обнуляем.
-    await (await database).update(
-      'products',
-      {'category_id': null},
-      where: 'category_id = ?',
-      whereArgs: [id],
-    );
-    await (await database).delete(
-      'product_categories',
-      where: 'id = ?',
-      whereArgs: [id],
-    );
+    // Удаляем папку и все дочерние (внешний ключ с ON DELETE CASCADE).
+    // Ссылки из продуктов на удалённую папку и её потомков обнуляем.
+    final db = await database;
+    final all = await getProductCategories();
+    final subtreeIds = <String>{id};
+    var grew = true;
+    while (grew) {
+      grew = false;
+      for (final c in all) {
+        if (c.parentId != null &&
+            subtreeIds.contains(c.parentId) &&
+            !subtreeIds.contains(c.id)) {
+          subtreeIds.add(c.id);
+          grew = true;
+        }
+      }
+    }
+    for (final subId in subtreeIds) {
+      await db.update(
+        'products',
+        {'category_id': null},
+        where: 'category_id = ?',
+        whereArgs: [subId],
+      );
+    }
+    await db.delete('product_categories', where: 'id = ?', whereArgs: [id]);
   }
 
   // ---------------------------------------------------------------- материалы
@@ -728,6 +756,10 @@ class AppDatabase {
       themeIndex: (values['theme_index'] == null)
           ? 0
           : int.tryParse(values['theme_index']!) ?? 0,
+      accentColor: values['accent_color'] == null
+          ? null
+          : int.tryParse(values['accent_color']!),
+      iconStyle: int.tryParse(values['icon_style'] ?? '') ?? 0,
     );
   }
 
@@ -752,6 +784,22 @@ class AppDatabase {
     await db.insert('app_settings', {
       'key': 'theme_index',
       'value': settings.themeIndex.toString(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    if (settings.accentColor == null) {
+      await db.delete(
+        'app_settings',
+        where: 'key = ?',
+        whereArgs: ['accent_color'],
+      );
+    } else {
+      await db.insert('app_settings', {
+        'key': 'accent_color',
+        'value': settings.accentColor.toString(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    await db.insert('app_settings', {
+      'key': 'icon_style',
+      'value': settings.iconStyle.toString(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }

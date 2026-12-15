@@ -1,18 +1,25 @@
 import '../utils.dart';
 
-/// Узел дерева категорий каталога изделий.
-/// Поддерживает вложенность не менее 3 уровней:
-/// Категория (level=0) → Подкатегория (level=1) → Подкатегория (level=2).
+/// Узел дерева категорий каталога изделий (папка).
+/// Поддерживает неограниченную вложенность через [parentId]:
+/// папки верхнего уровня имеют parentId == null.
 class ProductCategory {
   final String id;
   final String name;
 
-  /// Родительская категория (null для корневых категорий уровня 0).
+  /// Родительская папка (null для корневых папок).
   final String? parentId;
 
-  /// Уровень вложенности: 0, 1, 2.
+  /// Глубина вложенности (0 — корневая). Вычисляется при создании,
+  /// хранится для сортировки; навигация опирается на [parentId].
   final int level;
   final DateTime createdAt;
+
+  /// Ключ иконки папки (см. FolderIcon в UI): folder, car, engine, wrench, gear, bolt, wheel, turbo.
+  final String icon;
+
+  /// ARGB-цвет папки (null — цвет темы).
+  final int? colorValue;
 
   const ProductCategory({
     required this.id,
@@ -20,12 +27,16 @@ class ProductCategory {
     this.parentId,
     required this.level,
     required this.createdAt,
+    this.icon = 'folder',
+    this.colorValue,
   });
 
   factory ProductCategory.create({
     required String name,
     String? parentId,
     required int level,
+    String icon = 'folder',
+    int? colorValue,
   }) {
     return ProductCategory(
       id: newId(),
@@ -33,17 +44,28 @@ class ProductCategory {
       parentId: parentId,
       level: level,
       createdAt: DateTime.now(),
+      icon: icon,
+      colorValue: colorValue,
     );
   }
 
-  ProductCategory copyWith({String? name, String? parentId, int? level}) =>
-      ProductCategory(
-        id: id,
-        name: name ?? this.name,
-        parentId: parentId ?? this.parentId,
-        level: level ?? this.level,
-        createdAt: createdAt,
-      );
+  ProductCategory copyWith({
+    String? name,
+    String? parentId,
+    int? level,
+    String? icon,
+    int? colorValue,
+    bool clearColor = false,
+    bool clearParent = false,
+  }) => ProductCategory(
+    id: id,
+    name: name ?? this.name,
+    parentId: clearParent ? null : (parentId ?? this.parentId),
+    level: level ?? this.level,
+    createdAt: createdAt,
+    icon: icon ?? this.icon,
+    colorValue: clearColor ? null : (colorValue ?? this.colorValue),
+  );
 
   Map<String, Object?> toMap() => {
     'id': id,
@@ -51,6 +73,8 @@ class ProductCategory {
     'parent_id': parentId,
     'level': level,
     'created_at': createdAt.millisecondsSinceEpoch,
+    'icon': icon,
+    'color': colorValue,
   };
 
   factory ProductCategory.fromMap(Map<String, Object?> m) => ProductCategory(
@@ -61,5 +85,7 @@ class ProductCategory {
     createdAt: DateTime.fromMillisecondsSinceEpoch(
       (m['created_at'] as num?)?.toInt() ?? 0,
     ),
+    icon: m['icon'] as String? ?? 'folder',
+    colorValue: (m['color'] as num?)?.toInt(),
   );
 }

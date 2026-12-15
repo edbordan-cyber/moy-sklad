@@ -3,19 +3,32 @@ import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
 import '../models/product_category.dart';
-import '../utils.dart';
+import '../theme.dart';
+import 'folder_icon.dart';
 import 'widgets.dart';
 
-/// Форма создания / редактирования категории каталога.
+/// Открывает форму создания/редактирования папки каталога.
+/// [parentId] — родительская папка для новой папки (null — корень).
+Future<void> showProductCategoryForm(
+  BuildContext context,
+  AppStore store, {
+  ProductCategory? category,
+  String? parentId,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) =>
+        ProductCategoryFormSheet(category: category, parentId: parentId),
+  );
+}
+
+/// Форма создания / редактирования папки: название, иконка, цвет.
 class ProductCategoryFormSheet extends StatefulWidget {
   final ProductCategory? category;
-  final List<ProductCategory> allCategories;
+  final String? parentId;
 
-  const ProductCategoryFormSheet({
-    super.key,
-    this.category,
-    required this.allCategories,
-  });
+  const ProductCategoryFormSheet({super.key, this.category, this.parentId});
 
   @override
   State<ProductCategoryFormSheet> createState() =>
@@ -25,15 +38,15 @@ class ProductCategoryFormSheet extends StatefulWidget {
 class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
-  int _level = 0;
-  String? _parentId;
+  late String _iconKey;
+  int? _colorValue;
 
   @override
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.category?.name ?? '');
-    _level = widget.category?.level ?? 0;
-    _parentId = widget.category?.parentId;
+    _iconKey = widget.category?.icon ?? 'folder';
+    _colorValue = widget.category?.colorValue;
   }
 
   @override
@@ -42,31 +55,43 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
     super.dispose();
   }
 
-  List<ProductCategory> get _availableParents {
-    return widget.allCategories
-        .where((c) => c.level < _level && c.id != widget.category?.id)
-        .toList();
-  }
-
-  void _save(AppStore store) {
+  Future<void> _save(AppStore store) async {
     if (!_formKey.currentState!.validate()) return;
-    final cat = ProductCategory.create(
-      name: _name.text,
-      parentId: _level > 0 ? _parentId : null,
-      level: _level,
-    );
-    final result = widget.category == null
-        ? cat
+    final isNew = widget.category == null;
+    final parentId = isNew ? widget.parentId : widget.category!.parentId;
+    final parent = parentId == null
+        ? null
+        : store.productCategoryById(parentId);
+    final level = parent == null ? 0 : store.productCategoryDepth(parent) + 1;
+    final result = isNew
+        ? ProductCategory.create(
+            name: _name.text,
+            parentId: parentId,
+            level: level,
+            icon: _iconKey,
+            colorValue: _colorValue,
+          )
         : widget.category!.copyWith(
             name: _name.text,
-            parentId: _parentId,
-            level: _level,
+            icon: _iconKey,
+            colorValue: _colorValue,
+            clearColor: _colorValue == null,
           );
-    Navigator.pop(context, result);
+    await store.saveProductCategory(result);
+    if (!mounted) return;
+    Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
+    final store = context.watch<AppStore>();
+    final parentId = widget.category == null
+        ? widget.parentId
+        : widget.category!.parentId;
+    final parentName = parentId == null
+        ? 'Корень каталога'
+        : store.productCategoryById(parentId)?.name ?? 'Корень каталога';
+
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -82,86 +107,123 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                widget.category == null
-                    ? 'Новая категория'
-                    : 'Редактировать категорию',
+                widget.category == null ? 'Новая папка' : 'Редактировать папку',
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Родитель: $parentName',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurface
+                      .withValues(alpha: 0.6),
                 ),
               ),
               const SizedBox(height: 18),
               TextFormField(
                 controller: _name,
                 autofocus: widget.category == null,
-                decoration: const InputDecoration(
-                  labelText: 'Название раздела',
-                ),
+                decoration: const InputDecoration(labelText: 'Название папки'),
+                hintText: widget.category == null
+                    ? 'Например: Audi, Q7, 4M (2015–2023)'
+                    : null,
                 validator: (value) =>
                     (value ?? '').trim().isEmpty ? 'Введите название' : null,
               ),
-              const SizedBox(height: 14),
-              const Text(
-                'Уровень вложенности',
-                style: TextStyle(fontSize: 13, color: Colors.white60),
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  for (var l = 0; l < 3; l++) ...[
-                    Expanded(
-                      child: RadioListTile<int>(
-                        title: Text(
-                          ['Категория', 'Подкатегория', 'Под-подкатегория'][l],
-                          style: const TextStyle(fontSize: 13),
+              const SizedBox(height: 20),
+              const SectionTitle('Иконка папки'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: kFolderIcons.map((entry) {
+                  final (key, label, _, _) = entry;
+                  final selected = _iconKey == key;
+                  return GestureDetector(
+                    onTap: () => setState(() => _iconKey = key),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: selected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Colors.transparent,
+                              width: 2,
+                            ),
+                          ),
+                          child: FolderIcon(
+                            iconKey: key,
+                            colorValue: _colorValue,
+                            iconStyle: 1,
+                            size: 44,
+                          ),
                         ),
-                        value: l,
-                        groupValue: _level,
-                        onChanged: (v) {
-                          if (v == null) return;
-                          setState(() {
-                            _level = v;
-                            if (v == 0) {
-                              _parentId = null;
-                            }
-                          });
-                        },
-                        contentPadding: EdgeInsets.zero,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        dense: true,
-                      ),
+                        const SizedBox(height: 4),
+                        Text(label, style: const TextStyle(fontSize: 10)),
+                      ],
                     ),
-                  ],
-                ],
+                  );
+                }).toList(),
               ),
-              if (_level > 0) ...[
-                const SizedBox(height: 8),
-                const Text(
-                  'Родительский раздел',
-                  style: TextStyle(fontSize: 13, color: Colors.white60),
-                ),
-                const SizedBox(height: 6),
-                DropdownButtonFormField<String?>(
-                  initialValue: _parentId,
-                  decoration: const InputDecoration(
-                    labelText: 'Родитель',
-                    hintText: 'Выберите раздел',
-                  ),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Корень'),
-                    ),
-                    ..._availableParents.map(
-                      (c) => DropdownMenuItem<String?>(
-                        value: c.id,
-                        child: Text(c.name),
+              const SizedBox(height: 20),
+              const SectionTitle('Цвет папки'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: kFolderColors.map((value) {
+                  final selected = _colorValue == value;
+                  return GestureDetector(
+                    onTap: () => setState(() => _colorValue = value),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: value == null
+                            ? AppTheme.gradient(
+                                AppThemeKind.values[store.settings.themeIndex %
+                                    AppThemeKind.values.length],
+                              )
+                            : null,
+                        color: value == null ? null : Color(value),
+                        border: Border.all(
+                          color: selected
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.outline
+                                    .withValues(alpha: 0.4),
+                          width: selected ? 3 : 1,
+                        ),
                       ),
+                      child: value == null
+                          ? const Icon(
+                              Icons.auto_awesome,
+                              size: 16,
+                              color: Colors.white,
+                            )
+                          : null,
                     ),
-                  ],
-                  onChanged: (value) => setState(() => _parentId = value),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _colorValue == null
+                    ? 'Цвет темы (градиент оформления)'
+                    : 'Собственный цвет папки',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(context).colorScheme.onSurface
+                      .withValues(alpha: 0.6),
                 ),
-              ],
+              ),
               const SizedBox(height: 24),
               Row(
                 children: [
@@ -174,7 +236,7 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: () => _save(context.read<AppStore>()),
+                      onPressed: () => _save(store),
                       icon: const Icon(Icons.save_outlined),
                       label: Text(
                         widget.category == null ? 'Создать' : 'Сохранить',
@@ -191,7 +253,7 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
   }
 }
 
-/// Панель управления древовидными категориями каталога.
+/// Панель управления деревом папок каталога (полный список, любая глубина).
 class ProductCategoryEditorSheet extends StatefulWidget {
   final AppStore store;
 
@@ -204,90 +266,70 @@ class ProductCategoryEditorSheet extends StatefulWidget {
 
 class _ProductCategoryEditorSheetState
     extends State<ProductCategoryEditorSheet> {
-  Future<void> _openForm({ProductCategory? category}) async {
-    final result = await showModalBottomSheet<ProductCategory?>(
-      context: context,
-      isScrollControlled: true,
-      builder: (_) => ProductCategoryFormSheet(
-        category: category,
-        allCategories: widget.store.productCategories,
-      ),
-    );
-    if (result == null || !mounted) return;
-    await widget.store.saveProductCategory(result);
-  }
-
   Future<void> _deleteCategory(ProductCategory cat) async {
-    final children = widget.store.productCategories
-        .where((c) => c.parentId == cat.id)
-        .toList();
-    if (children.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Нельзя удалить: есть ${children.length} дочерних раздела. Сначала удалите их.',
-          ),
-        ),
-      );
-      return;
-    }
-    final productsInCat = widget.store.products
-        .where((p) => p.categoryId == cat.id)
-        .toList();
-    if (productsInCat.isNotEmpty) {
-      final ok = await confirmAction(
-        context,
-        title: 'Удалить раздел?',
-        message:
-            '${productsInCat.length} изделий будут отвязаны от этого раздела (останутся без раздела).',
-        confirmLabel: 'Удалить',
-        danger: true,
-      );
-      if (!ok || !mounted) return;
-    } else {
-      final ok = await confirmAction(
-        context,
-        title: 'Удалить раздел?',
-        message: 'Раздел «${cat.name}» будет удалён.',
-        confirmLabel: 'Удалить',
-        danger: true,
-      );
-      if (!ok || !mounted) return;
-    }
+    final subfolders = widget.store.productSubcategories(cat.id).length;
+    final items = widget.store.productsInSubtree(cat.id);
+    final ok = await confirmAction(
+      context,
+      title: 'Удалить папку?',
+      message: subfolders > 0 || items > 0
+          ? 'Подпапок: $subfolders, изделий: $items. Изделия останутся в каталоге без папки.'
+          : 'Папка «${cat.name}» будет удалена.',
+      confirmLabel: 'Удалить',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
     await widget.store.deleteProductCategory(cat.id);
   }
 
-  Widget _buildCategoryTree(List<ProductCategory> cats, int level) {
+  Widget _buildTree(List<ProductCategory> cats, int depth) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: cats.map((cat) {
-        final children = widget.store.productCategories
-            .where((c) => c.parentId == cat.id)
-            .toList();
-        final productsCount = widget.store.products
-            .where((p) => p.categoryId == cat.id)
-            .length;
+        final children = widget.store.productSubcategories(cat.id);
+        final count = widget.store.productsInSubtree(cat.id);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ListTile(
-              contentPadding: EdgeInsets.only(left: level * 24.0, right: 8),
-              leading: const Icon(Icons.folder_outlined, size: 20),
+              contentPadding: EdgeInsets.only(left: depth * 24.0, right: 8),
+              leading: FolderIcon(
+                iconKey: cat.icon,
+                colorValue: cat.colorValue,
+                iconStyle: widget.store.settings.iconStyle,
+                size: 36,
+              ),
               title: Text(
                 cat.name,
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                style: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
               ),
               subtitle: Text(
-                'Уровень ${cat.level} • $productsCount изделий',
+                'Изделий в поддереве: $count',
                 style: const TextStyle(fontSize: 11, color: Colors.white60),
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
+                    icon: const Icon(Icons.add, size: 18),
+                    tooltip: 'Добавить подпапку',
+                    onPressed: () => showProductCategoryForm(
+                      context,
+                      widget.store,
+                      parentId: cat.id,
+                    ),
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.edit_outlined, size: 18),
                     tooltip: 'Редактировать',
-                    onPressed: () => _openForm(category: cat),
+                    onPressed: () => showProductCategoryForm(
+                      context,
+                      widget.store,
+                      category: cat,
+                    ),
                   ),
                   IconButton(
                     icon: const Icon(
@@ -301,7 +343,7 @@ class _ProductCategoryEditorSheetState
                 ],
               ),
             ),
-            if (children.isNotEmpty) _buildCategoryTree(children, level + 1),
+            if (children.isNotEmpty) _buildTree(children, depth + 1),
           ],
         );
       }).toList(),
@@ -310,9 +352,6 @@ class _ProductCategoryEditorSheetState
 
   @override
   Widget build(BuildContext context) {
-    final cats = widget.store.productCategories;
-    final roots = cats.where((c) => c.level == 0).toList();
-
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -326,24 +365,24 @@ class _ProductCategoryEditorSheetState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text(
-              'Категории каталога',
+              'Папки каталога',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
             const Text(
-              'Древовидная структура: Категория → Подкатегория → Под-подкатегория',
+              'Марка → Модель → Год/поколение → варианты изделий',
               style: TextStyle(fontSize: 12, color: Colors.white60),
             ),
             const SizedBox(height: 18),
-            if (roots.isEmpty)
+            if (widget.store.productCategories.isEmpty)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Text(
-                  'Разделов пока нет. Добавьте первый.',
+                  'Папок пока нет. Добавьте первую (например, марку автомобиля).',
                   style: TextStyle(color: Colors.white60),
                 ),
               )
             else
-              _buildCategoryTree(roots, 0),
+              _buildTree(widget.store.productSubcategories(null), 0),
             const SizedBox(height: 24),
             Row(
               children: [
@@ -356,9 +395,10 @@ class _ProductCategoryEditorSheetState
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: () => _openForm(),
+                    onPressed: () =>
+                        showProductCategoryForm(context, widget.store),
                     icon: const Icon(Icons.add),
-                    label: const Text('Новый раздел'),
+                    label: const Text('Новая папка'),
                   ),
                 ),
               ],

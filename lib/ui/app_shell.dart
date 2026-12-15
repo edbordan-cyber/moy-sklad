@@ -1,5 +1,10 @@
-import 'package:flutter/material.dart';
+import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../data/app_store.dart';
+import '../theme.dart';
 import 'catalog_screen.dart';
 import 'history_screen.dart';
 import 'orders_screen.dart';
@@ -52,12 +57,14 @@ class _AppShellState extends State<AppShell> {
       const ReportsScreen(),
       const SettingsScreen(),
     ];
+    final iconStyle = context.watch<AppStore>().settings.iconStyle;
 
     return Scaffold(
       body: IndexedStack(index: _index, children: pages),
       bottomNavigationBar: _BottomNavBar(
         destinations: _destinations,
         selectedIndex: _index,
+        iconStyle: iconStyle,
         onTap: (index) => setState(() => _index = index),
       ),
     );
@@ -73,31 +80,44 @@ class _NavDestination {
 }
 
 /// Горизонтально прокручиваемая нижняя навигационная панель (до 7 вкладок).
+/// Стиль iOS: полупрозрачное «стекло» с размытием фона.
 class _BottomNavBar extends StatelessWidget {
   final List<_NavDestination> destinations;
   final int selectedIndex;
+  final int iconStyle;
   final ValueChanged<int> onTap;
 
   const _BottomNavBar({
     required this.destinations,
     required this.selectedIndex,
+    required this.iconStyle,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: kBottomNavigationBarHeight + 8,
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        border: Border(
-          top: BorderSide(
-            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
-            width: 1,
+    final themeKind = AppThemeKind.values[
+        context.watch<AppStore>().settings.themeIndex % AppThemeKind.values.length];
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Container(
+          height: kBottomNavigationBarHeight + 8,
+          decoration: BoxDecoration(
+            gradient: AppTheme.gradient(themeKind).copyWith(
+              colors: AppTheme.gradient(themeKind)
+                  .colors
+                  .map((c) => c.withValues(alpha: 0.72))
+                  .toList(),
+            ),
+            border: Border(
+              top: BorderSide(
+                color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
+                width: 1,
+              ),
+            ),
           ),
-        ),
-      ),
-      child: SingleChildScrollView(
+          child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         physics: const ClampingScrollPhysics(),
         child: Row(
@@ -117,7 +137,9 @@ class _BottomNavBar extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Icon(
-                      isSelected ? d.selectedIcon : d.icon,
+                      (iconStyle == 1 || isSelected)
+                          ? d.selectedIcon
+                          : d.icon,
                       size: 22,
                       color: isSelected
                           ? Theme.of(context).colorScheme.primary
@@ -147,7 +169,8 @@ class _BottomNavBar extends StatelessWidget {
             );
           }),
         ),
-      ),
-    );
+          ),
+        ),
+      ));
   }
 }

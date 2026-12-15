@@ -82,15 +82,80 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
+  /// Дочерние папки указанной папки (null — корневые). Любая глубина вложенности.
   List<ProductCategory> productSubcategories(String? parentId) {
-    if (parentId == null) {
-      return productCategories
-          .where((c) => c.level == 0)
-          .toList(growable: false);
-    }
     return productCategories
         .where((c) => c.parentId == parentId)
         .toList(growable: false);
+  }
+
+  /// Глубина папки (0 — корневая), вычисляется по цепочке родителей.
+  int productCategoryDepth(ProductCategory cat) {
+    var depth = 0;
+    var current = cat;
+    final seen = <String>{};
+    while (current.parentId != null && seen.add(current.id)) {
+      final parent = productCategoryById(current.parentId!);
+      if (parent == null) break;
+      depth++;
+      current = parent;
+    }
+    return depth;
+  }
+
+  /// Путь папки от корня до самой папки (для хлебных крошек и выбора дерева).
+  List<ProductCategory> productCategoryPath(ProductCategory cat) {
+    final path = <ProductCategory>[];
+    var current = cat;
+    final seen = <String>{};
+    while (seen.add(current.id)) {
+      path.insert(0, current);
+      final parentId = current.parentId;
+      if (parentId == null) break;
+      final parent = productCategoryById(parentId);
+      if (parent == null) break;
+      current = parent;
+    }
+    return path;
+  }
+
+  /// Все папки-потомки (без самой папки).
+  Set<String> productCategoryDescendantIds(String id) {
+    final result = <String>{};
+    final queue = <String>[id];
+    while (queue.isNotEmpty) {
+      final current = queue.removeAt(0);
+      for (final c in productCategories) {
+        if (c.parentId == current && result.add(c.id)) {
+          queue.add(c.id);
+        }
+      }
+    }
+    return result;
+  }
+
+  /// Количество изделий непосредственно в папке.
+  int productsInCategory(String categoryId) =>
+      products.where((p) => p.categoryId == categoryId).length;
+
+  /// Количество изделий во всём поддереве папки (включая вложенные).
+  int productsInSubtree(String categoryId) {
+    final ids = productCategoryDescendantIds(categoryId)..add(categoryId);
+    return products.where((p) => ids.contains(p.categoryId)).length;
+  }
+
+  /// Папки в порядке обхода дерева (для диалогов выбора родителя).
+  List<ProductCategory> productCategoriesTreeOrder() {
+    final result = <ProductCategory>[];
+    void visit(String? parentId) {
+      for (final c in productSubcategories(parentId)) {
+        result.add(c);
+        visit(c.id);
+      }
+    }
+
+    visit(null);
+    return result;
   }
 
   List<OrderItem> get orderItemsInOrder =>

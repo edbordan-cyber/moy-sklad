@@ -6,12 +6,16 @@ import '../models/product.dart';
 import '../models/product_category.dart';
 import '../theme.dart';
 import '../utils.dart';
+import 'folder_icon.dart';
 import 'product_category_editor.dart';
 import 'product_detail_screen.dart';
 import 'product_editor_screen.dart';
 import 'product_helpers.dart';
 import 'widgets.dart';
 
+/// Каталог изделий: многоуровневые папки (Марка → Модель → Год → Варианты).
+/// На главном экране — только корневые папки и изделия без папки;
+/// внутри папки — её подпапки и её изделия. Поиск — по всему каталогу.
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen({super.key});
 
@@ -21,7 +25,7 @@ class CatalogScreen extends StatefulWidget {
 
 class _CatalogScreenState extends State<CatalogScreen> {
   final _search = TextEditingController();
-  String? _currentCategoryId; // null = все
+  String? _currentCategoryId; // null = корень каталога
 
   @override
   void dispose() {
@@ -29,16 +33,36 @@ class _CatalogScreenState extends State<CatalogScreen> {
     super.dispose();
   }
 
+  String get _query => _search.text.trim().toLowerCase();
+  bool get _searching => _query.isNotEmpty;
+
+  ProductCategory? _current(AppStore store) => _currentCategoryId == null
+      ? null
+      : store.productCategoryById(_currentCategoryId!);
+
+  List<ProductCategory> _path(AppStore store) {
+    final cat = _current(store);
+    return cat == null ? const [] : store.productCategoryPath(cat);
+  }
+
+  void _openFolder(String id) => setState(() => _currentCategoryId = id);
+
+  void _goUp(AppStore store) {
+    final cat = _current(store);
+    setState(() => _currentCategoryId = cat?.parentId);
+  }
+
   Future<void> _openEditor(AppStore store, Product? product) async {
     final saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute<bool>(
-        builder: (_) => ProductEditorScreen(product: product),
+        builder: (_) => ProductEditorScreen(
+          product: product,
+          initialCategoryId: product == null ? _currentCategoryId : null,
+        ),
       ),
     );
-    if (saved == true && mounted) {
-      await store.reload();
-    }
+    if (saved == true && mounted) await store.reload();
   }
 
   void _openDetail(Product product) {
@@ -50,78 +74,313 @@ class _CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
-  Future<void> _manageCategories(AppStore store) async {
-    await showModalBottomSheet<void>(
+  Future<void> _addFolderHere(AppStore store) async {
+    await showProductCategoryForm(context, store, parentId: _currentCategoryId);
+  }
+
+  Future<void> _moveFolder(AppStore store, ProductCategory cat) async {
+    final excluded = store.productCategoryDescendantIds(cat.id)..add(cat.id);
+    // (confirmed, newParentId): null = диалог закрыт без выбора.
+    final result = await showDialog<(bool, String?)>(
       context: context,
-      isScrollControlled: true,
-      builder: (_) => ProductCategoryEditorSheet(store: store),
+      builder: (dialogContext) {
+        String? selected = cat.parentId;
+        return StatefulBuilder(
+          builder: (ctx, setDlg) => AlertDialog(
+            title: Text('Переместить «${cat.name}»'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  RadioListTile<String?>(
+                    title: const Text('Корень каталога'),
+                    value: null,
+                    groupValue: selected,
+                    onChanged: (v) => setDlg(() => selected = v),
+                  ),
+                  ...store
+                      .productCategoriesTreeOrder()
+                      .where((c) => !excluded.contains(c.id))
+                      .map(
+                        (c) => RadioListTile<String?>(
+                          title: Text(
+                            '${'  ' * store.productCategoryDepth(c)}${c.name}',
+                          ),
+                          value: c.id,
+                          groupValue: selected,
+                          onChanged: (v) => setDlg(() => selected = v),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, (false, null)),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, (true, selected)),
+                child: const Text('Переместить'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (result == null || !result.$1) return;
+    final target = result.$2;
+    if (target == cat.parentId) return;
+    final newParent = target == null ? null : store.productCategoryById(target);
+    final newLevel = target == null
+        ? 0
+        : store.productCategoryDepth(newParent!) + 1;
+    await store.saveProductCategory(
+      cat.copyWith(
+        parentId: target,
+        level: newLevel,
+        clearParent: target == null,
+      ),
     );
   }
 
-  List<Product> _filteredItems(AppStore store) {
-    final query = _search.text.trim().toLowerCase();
-    return store.products.where((p) {
-      if (query.isNotEmpty && !p.name.toLowerCase().contains(query))
-        return false;
-      if (_currentCategoryId == null) return true;
-      return p.categoryId == _currentCategoryId;
+  Future<void> _deleteFolder(AppStore store, ProductCategory cat) async {
+    final subfolders = store.productSubcategories(cat.id).length;
+    final items = store.productsInSubtree(cat.id);
+    final ok = await confirmAction(
+      context,
+      title: 'Удалить папку?',
+      message: subfolders > 0 || items > 0
+          ? 'Папка «${cat.name}» содержит подпапок: $subfolders, изделий: $items. '
+                'Все они будут удалены из папки, а изделия останутся в каталоге без папки.'
+          : 'Папка «${cat.name}» будет удалена.',
+      confirmLabel: 'Удалить',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    await store.deleteProductCategory(cat.id);
+    if (_currentCategoryId == cat.id && mounted) {
+      setState(() => _currentCategoryId = cat.parentId);
+    }
+  }
+
+  Widget _breadcrumbs(AppStore store) {
+    final path = _path(store);
+    final scheme = Theme.of(context).colorScheme;
+    final segments = <Widget>[
+      GestureDetector(
+        onTap: () => setState(() => _currentCategoryId = null),
+        child: Text(
+          'Каталог',
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: path.isEmpty ? FontWeight.w700 : FontWeight.w500,
+            color: path.isEmpty
+                ? scheme.primary
+                : scheme.onSurface.withValues(alpha: 0.65),
+          ),
+        ),
+      ),
+    ];
+    for (var i = 0; i < path.length; i++) {
+      final cat = path[i];
+      final isLast = i == path.length - 1;
+      segments.addAll([
+        Icon(
+          Icons.chevron_right,
+          size: 16,
+          color: scheme.onSurface.withValues(alpha: 0.5),
+        ),
+        GestureDetector(
+          onTap: isLast ? null : () => _openFolder(cat.id),
+          child: Text(
+            cat.name,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: isLast ? FontWeight.w700 : FontWeight.w500,
+              color: isLast
+                  ? scheme.primary
+                  : scheme.onSurface.withValues(alpha: 0.65),
+            ),
+          ),
+        ),
+      ]);
+    }
+    return Row(
+      children: [
+        if (path.isNotEmpty)
+          IconButton(
+            icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+            onPressed: () => _goUp(store),
+            tooltip: 'Назад',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          ),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: segments),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _folderTile(AppStore store, ProductCategory cat) {
+    final themeKind = AppThemeKind
+        .values[store.settings.themeIndex % AppThemeKind.values.length];
+    final subCount = store.productSubcategories(cat.id).length;
+    final directItems = store.productsInCategory(cat.id);
+    final totalItems = store.productsInSubtree(cat.id);
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: folderGradient(themeKind, cat.colorValue),
+        border: Border.all(color: scheme.outline.withValues(alpha: 0.25)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _openFolder(cat.id),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              FolderIcon(
+                iconKey: cat.icon,
+                colorValue: cat.colorValue,
+                iconStyle: store.settings.iconStyle,
+                size: 52,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cat.name,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      subCount > 0
+                          ? 'Подпапок: $subCount • Изделий: $totalItems'
+                          : 'Изделий: $directItems',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.white.withValues(alpha: 0.75),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.more_horiz, color: Colors.white70),
+                onSelected: (value) async {
+                  switch (value) {
+                    case 'open':
+                      _openFolder(cat.id);
+                    case 'edit':
+                      await showProductCategoryForm(
+                        context,
+                        store,
+                        category: cat,
+                      );
+                    case 'move':
+                      await _moveFolder(store, cat);
+                    case 'delete':
+                      await _deleteFolder(store, cat);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'open', child: Text('Открыть')),
+                  PopupMenuItem(value: 'edit', child: Text('Редактировать')),
+                  PopupMenuItem(value: 'move', child: Text('Переместить')),
+                  PopupMenuItem(value: 'delete', child: Text('Удалить')),
+                ],
+              ),
+              const Icon(Icons.chevron_right, color: Colors.white54),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _searchResults(AppStore store) {
+    final q = _query;
+    final matchedFolders = store.productCategories.where((c) {
+      final pathNames = store
+          .productCategoryPath(c)
+          .map((e) => e.name)
+          .join(' ');
+      return c.name.toLowerCase().contains(q) ||
+          pathNames.toLowerCase().contains(q);
     }).toList();
-  }
+    final matchedProducts = store.products.where((p) {
+      final pathNames = p.categoryId == null
+          ? ''
+          : store
+                .productCategoryPath(store.productCategoryById(p.categoryId!)!)
+                .map((e) => e.name)
+                .join(' ');
+      return p.name.toLowerCase().contains(q) ||
+          p.description.toLowerCase().contains(q) ||
+          pathNames.toLowerCase().contains(q);
+    }).toList();
 
-  ProductCategory? _currentCategory(AppStore store) {
-    if (_currentCategoryId == null) return null;
-    return store.productCategoryById(_currentCategoryId!);
-  }
-
-  List<ProductCategory> _breadcrumb(AppStore store) {
-    final result = <ProductCategory>[];
-    var id = _currentCategoryId;
-    while (id != null) {
-      final cat = store.productCategoryById(id);
-      if (cat == null) break;
-      result.insert(0, cat);
-      id = cat.parentId;
+    if (matchedFolders.isEmpty && matchedProducts.isEmpty) {
+      return const EmptyState(
+        icon: Icons.search_off,
+        title: 'Ничего не найдено',
+        subtitle: 'Поиск идёт по всему каталогу: папкам, моделям и изделиям.',
+      );
     }
-    return result;
-  }
-
-  void _selectCategory(String? catId) {
-    setState(() {
-      _currentCategoryId = catId;
-    });
-  }
-
-  void _goUp(AppStore store) {
-    final cat = _currentCategory(store);
-    if (cat == null || cat.parentId == null) {
-      setState(() {
-        _currentCategoryId = null;
-      });
-      return;
-    }
-    setState(() {
-      _currentCategoryId = cat.parentId;
-    });
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+      children: [
+        if (matchedFolders.isNotEmpty) ...[
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 8, 4, 4),
+            child: Text(
+              'ПАПКИ',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+            ),
+          ),
+          ...matchedFolders.map((c) => _folderTile(store, c)),
+        ],
+        if (matchedProducts.isNotEmpty) ...[
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 12, 4, 4),
+            child: Text(
+              'ИЗДЕЛИЯ',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
+            ),
+          ),
+          ...matchedProducts.map(
+            (p) => _ProductCard(
+              product: p,
+              shortages: findShortages(p, store).length,
+              onTap: () => _openDetail(p),
+              onEdit: () => _openEditor(store, p),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Каталог изделий'),
-        actions: [
-          IconButton(
-            tooltip: 'Категории каталога',
-            icon: const Icon(Icons.category_outlined),
-            onPressed: () => _manageCategories(context.read<AppStore>()),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openEditor(context.read<AppStore>(), null),
-        icon: const Icon(Icons.add),
-        label: const Text('Добавить изделие'),
-      ),
+      appBar: AppBar(title: const Text('Каталог изделий')),
       body: Consumer<AppStore>(
         builder: (context, store, _) {
           if (store.loading)
@@ -133,120 +392,106 @@ class _CatalogScreenState extends State<CatalogScreen> {
               subtitle: store.error,
             );
           }
-          final items = _filteredItems(store);
-          final currentCat = _currentCategory(store);
-          final breadcrumb = _breadcrumb(store);
+
+          if (_searching) {
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: _searchField(),
+                ),
+                Expanded(child: _searchResults(store)),
+              ],
+            );
+          }
+
+          final folders = store.productSubcategories(_currentCategoryId);
+          final productsAtLevel = store.products
+              .where((p) => p.categoryId == _currentCategoryId)
+              .toList();
+          final current = _current(store);
 
           return Column(
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: TextField(
-                  controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'Поиск по изделиям',
-                    prefixIcon: Icon(Icons.search),
-                  ),
-                ),
+                child: _searchField(),
               ),
-              // Хлебные крошки навигации
-              if (breadcrumb.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.arrow_back, size: 20),
-                            onPressed: () => _goUp(store),
-                            tooltip: 'На уровень выше',
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              breadcrumb.map((c) => c.name).join(' › '),
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.white,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              if (currentCat != null)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  color: Colors.redAccent.withValues(alpha: 0.2),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.warning_amber_rounded,
-                        size: 16,
-                        color: Colors.orange,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Раздел: ${currentCat.name}',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Colors.orangeAccent,
-                          ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                child: _breadcrumbs(store),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _addFolderHere(store),
+                        icon: const Icon(Icons.create_new_folder_outlined),
+                        label: Text(
+                          current == null
+                              ? 'Добавить папку'
+                              : 'Добавить подпапку',
                         ),
                       ),
-                      TextButton(
-                        onPressed: () => _selectCategory(null),
-                        child: const Text('Все изделия'),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () => _openEditor(store, null),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Добавить изделие'),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 280),
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: Tween<Offset>(
+                        begin: const Offset(0.06, 0),
+                        end: Offset.zero,
+                      ).animate(animation),
+                      child: child,
+                    ),
+                  ),
+                  child: KeyedSubtree(
+                    key: ValueKey(_currentCategoryId ?? '__root__'),
+                    child: folders.isEmpty && productsAtLevel.isEmpty
+                        ? EmptyState(
+                            icon: Icons.folder_open_outlined,
+                            title: current == null
+                                ? 'Каталог пуст'
+                                : 'Папка пуста',
+                            subtitle: current == null
+                                ? 'Создайте первую папку (например, марку автомобиля) или добавьте изделие.'
+                                : 'Добавьте подпапку или изделие в этот раздел.',
+                            actionLabel: current == null
+                                ? 'Добавить папку'
+                                : 'Добавить подпапку',
+                            onAction: () => _addFolderHere(store),
+                          )
+                        : ListView(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+                            children: [
+                              ...folders.map((c) => _folderTile(store, c)),
+                              ...productsAtLevel.map(
+                                (p) => _ProductCard(
+                                  product: p,
+                                  shortages: findShortages(p, store).length,
+                                  onTap: () => _openDetail(p),
+                                  onEdit: () => _openEditor(store, p),
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                 ),
-              Expanded(
-                child: items.isEmpty
-                    ? EmptyState(
-                        icon: Icons.precision_manufacturing_outlined,
-                        title: currentCat != null
-                            ? 'В разделе нет изделий'
-                            : (queryIsEmpty(store)
-                                  ? 'Каталог пока пуст'
-                                  : 'Ничего не найдено'),
-                        subtitle: currentCat != null
-                            ? 'Добавьте первое изделие в этот раздел.'
-                            : (queryIsEmpty(store)
-                                  ? 'Создайте модель, добавьте фото и калькуляцию материалов.'
-                                  : 'Попробуйте изменить запрос.'),
-                        actionLabel: queryIsEmpty(store)
-                            ? 'Добавить изделие'
-                            : null,
-                        onAction: queryIsEmpty(store)
-                            ? () => _openEditor(store, null)
-                            : null,
-                      )
-                    : ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-                        itemCount: items.length,
-                        itemBuilder: (context, index) {
-                          final product = items[index];
-                          final shortages = findShortages(product, store);
-                          return _ProductCard(
-                            product: product,
-                            shortages: shortages.length,
-                            onTap: () => _openDetail(product),
-                            onEdit: () => _openEditor(store, product),
-                          );
-                        },
-                      ),
               ),
             ],
           );
@@ -255,8 +500,24 @@ class _CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
-  bool queryIsEmpty(AppStore store) {
-    return _search.text.trim().isEmpty;
+  Widget _searchField() {
+    return TextField(
+      controller: _search,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(
+        hintText: 'Поиск по всему каталогу (модель, год, артикул)',
+        prefixIcon: const Icon(Icons.search),
+        suffixIcon: _searching
+            ? IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () {
+                  _search.clear();
+                  setState(() {});
+                },
+              )
+            : null,
+      ),
+    );
   }
 }
 
@@ -279,15 +540,10 @@ class _ProductCard extends StatelessWidget {
         ? Colors.greenAccent
         : Colors.redAccent;
     return Card(
-      color: AppThemeCard.color(
-        AppThemeKind.values[Theme.of(context).brightness == Brightness.light
-            ? 2
-            : 0],
-      ),
       margin: const EdgeInsets.symmetric(vertical: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -295,17 +551,19 @@ class _ProductCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(14),
                 child: SizedBox(
-                  width: 88,
-                  height: 88,
+                  width: 72,
+                  height: 72,
                   child: product.photos.isEmpty
                       ? Container(
-                          color: const Color(0xFF253137),
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
                           child: const Icon(
                             Icons.directions_car_outlined,
                             color: Colors.white38,
-                            size: 36,
+                            size: 32,
                           ),
                         )
                       : StoredImage(fileName: product.photos.first),
@@ -341,8 +599,9 @@ class _ProductCard extends StatelessWidget {
                         product.description,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white60,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurface
+                              .withValues(alpha: 0.6),
                           fontSize: 13,
                         ),
                       ),
@@ -371,7 +630,7 @@ class _ProductCard extends StatelessWidget {
                     const SizedBox(height: 6),
                     Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.layers_outlined,
                           size: 15,
                           color: Colors.white54,
@@ -384,22 +643,6 @@ class _ProductCard extends StatelessWidget {
                             color: Colors.white60,
                           ),
                         ),
-                        if (product.categoryId != null) ...[
-                          const SizedBox(width: 12),
-                          const Icon(
-                            Icons.label_outlined,
-                            size: 15,
-                            color: Colors.white54,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Раздел',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.white54,
-                            ),
-                          ),
-                        ],
                         if (shortages > 0) ...[
                           const SizedBox(width: 12),
                           const Icon(

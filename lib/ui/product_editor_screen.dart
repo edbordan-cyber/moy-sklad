@@ -16,7 +16,10 @@ import 'widgets.dart';
 class ProductEditorScreen extends StatefulWidget {
   final Product? product;
 
-  const ProductEditorScreen({super.key, this.product});
+  /// Папка для нового изделия (из каталога при создании внутри папки).
+  final String? initialCategoryId;
+
+  const ProductEditorScreen({super.key, this.product, this.initialCategoryId});
 
   @override
   State<ProductEditorScreen> createState() => _ProductEditorScreenState();
@@ -47,7 +50,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
     _name.text = _draft.name;
     _description.text = _draft.description;
     _salePrice.text = original == null ? '' : fmt(_draft.salePrice);
-    _selectedCategoryId = _draft.categoryId;
+    _selectedCategoryId = _draft.categoryId ?? widget.initialCategoryId;
     _syncControllers();
   }
 
@@ -234,46 +237,71 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
     if (mounted) Navigator.pop(context, _saved);
   }
 
-  Widget _categoryDropdown(AppStore store) {
-    final cats = store.productCategories;
-    // Show only root categories (level 0) for top-level selection, or allow any
-    return DropdownButtonFormField<String?>(
-      initialValue: _selectedCategoryId,
-      decoration: const InputDecoration(
-        labelText: 'Раздел каталога',
-        hintText: 'Без раздела',
-      ),
-      items: [
-        const DropdownMenuItem<String?>(
-          value: null,
-          child: Text('Без раздела'),
-        ),
-        ...cats
-            .where((c) => c.level == 0)
-            .map(
-              (c) => DropdownMenuItem<String?>(
-                value: c.id,
-                child: Text('${c.name} (уровень 0)'),
+  /// Выбор родительской папки через дерево категорий (любая глубина).
+  Widget _categoryPicker(AppStore store) {
+    final selected = _selectedCategoryId == null
+        ? null
+        : store.productCategoryById(_selectedCategoryId!);
+    final path = selected == null
+        ? 'Без папки (корень каталога)'
+        : store.productCategoryPath(selected).map((c) => c.name).join(' › ');
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: const Icon(Icons.folder_open_outlined),
+      title: const Text('Папка каталога'),
+      subtitle: Text(path, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: () async {
+        String? picked = _selectedCategoryId;
+        var confirmed = false;
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (ctx, setDlg) => AlertDialog(
+              title: const Text('Выберите папку'),
+              content: SizedBox(
+                width: double.maxFinite,
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    RadioListTile<String?>(
+                      title: const Text('Без папки (корень каталога)'),
+                      value: null,
+                      groupValue: picked,
+                      onChanged: (v) => setDlg(() => picked = v),
+                    ),
+                    ...store.productCategoriesTreeOrder().map(
+                      (c) => RadioListTile<String?>(
+                        title: Text(
+                          '${'  ' * store.productCategoryDepth(c)}${c.name}',
+                        ),
+                        value: c.id,
+                        groupValue: picked,
+                        onChanged: (v) => setDlg(() => picked = v),
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Отмена'),
+                ),
+                FilledButton(
+                  onPressed: () {
+                    confirmed = true;
+                    Navigator.pop(dialogContext);
+                  },
+                  child: const Text('Выбрать'),
+                ),
+              ],
             ),
-        ...cats
-            .where((c) => c.level == 1)
-            .map(
-              (c) => DropdownMenuItem<String?>(
-                value: c.id,
-                child: Text('  └ ${c.name} (уровень 1)'),
-              ),
-            ),
-        ...cats
-            .where((c) => c.level == 2)
-            .map(
-              (c) => DropdownMenuItem<String?>(
-                value: c.id,
-                child: Text('    └─ ${c.name} (уровень 2)'),
-              ),
-            ),
-      ],
-      onChanged: (value) => setState(() => _selectedCategoryId = value),
+          ),
+        );
+        if (!confirmed || !mounted) return;
+        setState(() => _selectedCategoryId = picked);
+      },
     );
   }
 
@@ -322,7 +350,8 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                       decoration: const InputDecoration(labelText: 'Описание'),
                     ),
                     const SizedBox(height: 14),
-                    _categoryDropdown(store),
+                    _categoryPicker(store),
+                    const Divider(height: 1),
                     const SizedBox(height: 14),
                     NumberField(
                       controller: _salePrice,

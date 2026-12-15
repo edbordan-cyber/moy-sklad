@@ -1,77 +1,159 @@
 import 'package:flutter/material.dart';
 
-/// 5 сбалансированных цветовых схем с высокой контрастностью.
-enum AppThemeKind { emerald, graphite, daylight, amber, ocean }
+/// Дизайнерские темы оформления в стиле iOS (8 схем с градиентами).
+enum AppThemeKind {
+  emerald, // Emerald Carbon — тёмный изумруд (по умолчанию, прежняя тема)
+  graphite, // Graphite Blue — графитовая синяя
+  daylight, // Pure Frost — светлая полупрозрачная iOS
+  amber, // Sunset Amber — тёплый графит с янтарём
+  ocean, // Deep Ocean — глубокий сине-бирюзовый
+  obsidian, // Midnight Obsidian — глубокий тёмный графит с фиолетом
+  titanium, // Apple Titanium — холодный титановый градиент
+  aurora, // Arctic Aurora — бирюза с фиолетовым сиянием
+}
 
 extension AppThemeKindLabel on AppThemeKind {
   String get label => switch (this) {
-    AppThemeKind.emerald => 'Тёмно-изумрудная',
-    AppThemeKind.graphite => 'Графитовая синяя',
-    AppThemeKind.daylight => 'Светлая дневная',
-    AppThemeKind.amber => 'Индустриальная янтарная',
-    AppThemeKind.ocean => 'Ночной океан',
+    AppThemeKind.emerald => 'Emerald Carbon',
+    AppThemeKind.graphite => 'Graphite Blue',
+    AppThemeKind.daylight => 'Pure Frost',
+    AppThemeKind.amber => 'Sunset Amber',
+    AppThemeKind.ocean => 'Deep Ocean',
+    AppThemeKind.obsidian => 'Midnight Obsidian',
+    AppThemeKind.titanium => 'Apple Titanium',
+    AppThemeKind.aurora => 'Arctic Aurora',
+  };
+
+  String get subtitle => switch (this) {
+    AppThemeKind.emerald => 'Тёмный изумруд, тема по умолчанию',
+    AppThemeKind.graphite => 'Тёмно-серый фон, синие акценты',
+    AppThemeKind.daylight => 'Светлая тема для дневной работы',
+    AppThemeKind.amber => 'Тёплый тёмный фон, янтарные акценты',
+    AppThemeKind.ocean => 'Глубокий тёмно-синий с бирюзой',
+    AppThemeKind.obsidian => 'Почти чёрный графит с фиолетовым свечением',
+    AppThemeKind.titanium => 'Холодный серебристо-титановый градиент',
+    AppThemeKind.aurora => 'Бирюза и фиолет полярного сияния',
   };
 }
 
-/// Подбор цветов для темы.
+/// Цвета темы: база для ColorScheme + градиент (фон/шапка/карточки папок).
 class _ThemeColors {
   final Color seed;
   final Color surface;
   final Color canvas;
   final Color card;
 
+  /// Начало и конец фирменного градиента темы.
+  final Color gradientStart;
+  final Color gradientEnd;
+
   const _ThemeColors({
     required this.seed,
     required this.surface,
     required this.canvas,
     required this.card,
+    required this.gradientStart,
+    required this.gradientEnd,
   });
 }
 
-/// Перечисление всех доступных тем.
 final Map<AppThemeKind, _ThemeColors> _themeColors = {
   AppThemeKind.emerald: const _ThemeColors(
     seed: Color(0xFF00BFA5),
     surface: Color(0xFF121A1E),
     canvas: Color(0xFF0B1013),
     card: Color(0xFF172126),
+    gradientStart: Color(0xFF0E2A24),
+    gradientEnd: Color(0xFF00BFA5),
   ),
   AppThemeKind.graphite: const _ThemeColors(
     seed: Color(0xFF3B82F6),
     surface: Color(0xFF1F2937),
     canvas: Color(0xFF111827),
     card: Color(0xFF1F2937),
+    gradientStart: Color(0xFF16233C),
+    gradientEnd: Color(0xFF3B82F6),
   ),
   AppThemeKind.daylight: const _ThemeColors(
-    seed: Color(0xFF00BFA5),
-    surface: Color(0xFFFAFAFA),
+    seed: Color(0xFF0E9F8A),
+    surface: Color(0xFFF2F4F7),
     canvas: Color(0xFFFFFFFF),
     card: Color(0xFFFFFFFF),
+    gradientStart: Color(0xFFE3F4F0),
+    gradientEnd: Color(0xFFBFE9DF),
   ),
   AppThemeKind.amber: const _ThemeColors(
     seed: Color(0xFFF59E0B),
     surface: Color(0xFF1E1A10),
     canvas: Color(0xFF141008),
     card: Color(0xFF1E1A10),
+    gradientStart: Color(0xFF33240D),
+    gradientEnd: Color(0xFFF59E0B),
   ),
   AppThemeKind.ocean: const _ThemeColors(
     seed: Color(0xFF06B6D4),
     surface: Color(0xFF0F172A),
     canvas: Color(0xFF080B13),
     card: Color(0xFF0F172A),
+    gradientStart: Color(0xFF082F3A),
+    gradientEnd: Color(0xFF06B6D4),
+  ),
+  AppThemeKind.obsidian: const _ThemeColors(
+    seed: Color(0xFF8B7CF6),
+    surface: Color(0xFF17171F),
+    canvas: Color(0xFF0B0B10),
+    card: Color(0xFF17171F),
+    gradientStart: Color(0xFF1C1830),
+    gradientEnd: Color(0xFF6D5DF0),
+  ),
+  AppThemeKind.titanium: const _ThemeColors(
+    seed: Color(0xFF9DB4C8),
+    surface: Color(0xFF232B33),
+    canvas: Color(0xFF161C21),
+    card: Color(0xFF232B33),
+    gradientStart: Color(0xFF3A4652),
+    gradientEnd: Color(0xFF9DB4C8),
+  ),
+  AppThemeKind.aurora: const _ThemeColors(
+    seed: Color(0xFF2DD4BF),
+    surface: Color(0xFF101E24),
+    canvas: Color(0xFF0A1418),
+    card: Color(0xFF101E24),
+    gradientStart: Color(0xFF0D2E33),
+    gradientEnd: Color(0xFF8B7CF6),
   ),
 };
 
-/// Современная тёмная тема Material 3 с поддержкой 5 цветовых схем.
+/// Темы Материал 3 в эстетике iOS: мягкие карточки (20 px), тонкие границы,
+/// стеклянные панели задаются градиентами шапок и нижней навигации.
 class AppTheme {
   AppTheme._();
 
-  static ThemeData _buildTheme(_ThemeColors colors, Brightness brightness) {
+  static AppThemeKind kindFromIndex(int index) =>
+      AppThemeKind.values[index % AppThemeKind.values.length];
+
+  /// Фирменный градиент темы (шапка, карточки папок, превью в настройках).
+  static LinearGradient gradient(AppThemeKind kind, {int? accentColor}) {
+    final c = _themeColors[kind]!;
+    final end = accentColor != null ? Color(accentColor) : c.gradientEnd;
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [c.gradientStart, end],
+    );
+  }
+
+  static ThemeData _buildTheme(
+    _ThemeColors colors,
+    Brightness brightness, {
+    int? accentColor,
+  }) {
     final scheme = ColorScheme.fromSeed(
-      seedColor: colors.seed,
+      seedColor: accentColor != null ? Color(accentColor) : colors.seed,
       brightness: brightness,
       surface: colors.surface,
     );
+    final isLight = brightness == Brightness.light;
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
@@ -82,22 +164,46 @@ class AppTheme {
         elevation: 0,
         centerTitle: false,
       ),
+      // iOS-карточки: радиус 20, тонкая полупрозрачная граница, без тени.
+      cardTheme: CardThemeData(
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(
+            color: scheme.outline.withValues(alpha: isLight ? 0.18 : 0.25),
+          ),
+        ),
+      ),
+      textTheme: const TextTheme(
+        headlineSmall: TextStyle(
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+        ),
+        titleLarge: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.3),
+        titleMedium: TextStyle(
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.2,
+        ),
+        labelLarge: TextStyle(fontWeight: FontWeight.w600),
+      ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: brightness == Brightness.light
-            ? const Color(0xFFF0F0F0)
-            : const Color(0xFF1C262B),
+        fillColor: isLight ? const Color(0xFFF0F2F5) : const Color(0xFF1C262B),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: scheme.outline.withValues(alpha: 0.3)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(color: scheme.outline.withValues(alpha: 0.3)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colors.seed, width: 1.5),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(
+            color: accentColor != null ? Color(accentColor) : colors.seed,
+            width: 1.5,
+          ),
         ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
@@ -108,46 +214,41 @@ class AppTheme {
         style: FilledButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
           ),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: colors.surface,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       splashFactory: InkSparkle.splashFactory,
     );
   }
 
-  /// Тема по индексу из AppSettings.themeIndex.
-  static ThemeData fromIndex(int index) {
-    final kind = AppThemeKind.values[index % AppThemeKind.values.length];
+  /// Тема по индексу из AppSettings.themeIndex (+ необязательный акцентный цвет).
+  static ThemeData fromIndex(int index, {int? accentColor}) {
+    final kind = kindFromIndex(index);
     final brightness = kind == AppThemeKind.daylight
         ? Brightness.light
         : Brightness.dark;
-    return _buildTheme(_themeColors[kind]!, brightness);
-  }
-
-  /// Light-вариант темы дневной схемы (для AppThemeKind.daylight).
-  static ThemeData lightFromIndex(int index) {
-    final kind = AppThemeKind.values[index % AppThemeKind.values.length];
-    if (kind == AppThemeKind.daylight) {
-      return _buildTheme(_themeColors[kind]!, Brightness.light);
-    }
-    return _buildTheme(_themeColors[kind]!, Brightness.dark);
+    return _buildTheme(
+      _themeColors[kind]!,
+      brightness,
+      accentColor: accentColor,
+    );
   }
 }
 
@@ -165,6 +266,26 @@ abstract final class AppThemeCard {
         return const Color(0xFF1E1A10);
       case AppThemeKind.ocean:
         return const Color(0xFF0F172A);
+      case AppThemeKind.obsidian:
+        return const Color(0xFF17171F);
+      case AppThemeKind.titanium:
+        return const Color(0xFF232B33);
+      case AppThemeKind.aurora:
+        return const Color(0xFF101E24);
     }
   }
 }
+
+/// Палитра акцентных цветов для настроек (ARGB).
+const List<int> kAccentPalette = [
+  0xFF00BFA5, // изумруд
+  0xFF3B82F6, // синий
+  0xFF06B6D4, // циан
+  0xFF8B7CF6, // фиолет
+  0xFFF59E0B, // янтарь
+  0xFFF43F5E, // розовый/красный
+  0xFF22C55E, // зелёный
+  0xFF9DB4C8, // титан
+  0xFFEC4899, // фуксия
+  0xFFFF6B35, // оранжевый
+];

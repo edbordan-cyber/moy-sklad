@@ -9,19 +9,6 @@ extension RingtoneKindLabel on RingtoneKind {
   };
 }
 
-/// Индекс выбранной цветовой схемы (0–4).
-enum AppThemeIndex { emerald, graphite, daylight, amber, ocean }
-
-extension AppThemeIndexLabel on AppThemeIndex {
-  String get label => switch (this) {
-    AppThemeIndex.emerald => 'Тёмно-изумрудная',
-    AppThemeIndex.graphite => 'Графитовая синяя',
-    AppThemeIndex.daylight => 'Светлая дневная',
-    AppThemeIndex.amber => 'Индустриальная янтарная',
-    AppThemeIndex.ocean => 'Ночной океан',
-  };
-}
-
 /// Настройки оповещений и оформления. Хранятся в той же БД, поэтому попадают в бэкап.
 class AppSettings {
   final RingtoneKind ringtone;
@@ -29,13 +16,21 @@ class AppSettings {
   /// Имя файла во внутренней папке sounds (только для RingtoneKind.file).
   final String? soundFile;
 
-  /// Индекс выбранной цветовой темы.
+  /// Индекс выбранной цветовой темы (0–7, см. AppThemeKind в theme.dart).
   final int themeIndex;
+
+  /// ARGB акцентного цвета интерфейса (null — цвет активной темы).
+  final int? accentColor;
+
+  /// Стиль иконок: 0 — контурные (SF Symbols-подобные), 1 — залитые, 2 — двухцветные/градиентные.
+  final int iconStyle;
 
   const AppSettings({
     this.ringtone = RingtoneKind.alarm,
     this.soundFile,
     this.themeIndex = 0,
+    this.accentColor,
+    this.iconStyle = 0,
   });
 
   AppSettings copyWith({
@@ -43,9 +38,14 @@ class AppSettings {
     String? soundFile,
     bool clearSoundFile = false,
     int? themeIndex,
+    int? accentColor,
+    bool clearAccentColor = false,
+    int? iconStyle,
   }) => AppSettings(
     ringtone: ringtone ?? this.ringtone,
     soundFile: clearSoundFile ? null : (soundFile ?? this.soundFile),
     themeIndex: themeIndex ?? this.themeIndex,
+    accentColor: clearAccentColor ? null : (accentColor ?? this.accentColor),
+    iconStyle: iconStyle ?? this.iconStyle,
   );
 }

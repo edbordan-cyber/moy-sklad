@@ -26,8 +26,14 @@ class MoySkladApp extends StatelessWidget {
       title: 'Мой склад',
       debugShowCheckedModeBanner: false,
       navigatorKey: AlertController.instance.navigatorKey,
-      theme: AppTheme.fromIndex(store.settings.themeIndex),
-      darkTheme: AppTheme.fromIndex(store.settings.themeIndex),
+      theme: AppTheme.fromIndex(
+        store.settings.themeIndex,
+        accentColor: store.settings.accentColor,
+      ),
+      darkTheme: AppTheme.fromIndex(
+        store.settings.themeIndex,
+        accentColor: store.settings.accentColor,
+      ),
       themeMode: ThemeMode.dark,
       locale: const Locale('ru'),
       supportedLocales: const [Locale('ru'), Locale('en')],
