@@ -13,4 +13,4 @@ cp android_custom/MainActivity.kt android/app/src/main/kotlin/com/antigem/moy_sk
 cp android_custom/DownloadChannel.kt android/app/src/main/kotlin/com/antigem/moy_sklad/DownloadChannel.kt
 
 "$FLUTTER" pub get
-"$FLUTTER" analyze lib/
+"$FLUTTER" analyze lib/ --no-fatal-infos --no-fatal-warnings

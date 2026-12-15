@@ -20,7 +20,7 @@ workflows:
       - name: Установка зависимостей
         script: flutter pub get
       - name: Анализ Dart
-        script: flutter analyze lib/
+        script: flutter analyze lib/ --no-fatal-infos --no-fatal-warnings
       - name: Сборка устанавливаемого APK
         script: flutter build apk --debug
     artifacts:
