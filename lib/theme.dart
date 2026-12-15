@@ -124,13 +124,16 @@ final Map<AppThemeKind, _ThemeColors> _themeColors = {
   ),
 };
 
-/// Темы Материал 3 в эстетике iOS: мягкие карточки (20 px), тонкие границы,
-/// стеклянные панели задаются градиентами шапок и нижней навигации.
-class AppTheme {
-  AppTheme._();
+/// Публичный доступ к цветам темы для настроек/превью.
+  static _ThemeColors themeColors(AppThemeKind kind) => _themeColors[kind]!;
 
-  static AppThemeKind kindFromIndex(int index) =>
-      AppThemeKind.values[index % AppThemeKind.values.length];
+  /// Темы Материал 3 в эстетике iOS: мягкие карточки (20 px), тонкие границы,
+  /// стеклянные панели задаются градиентами шапок и нижней навигации.
+  class AppTheme {
+    AppTheme._();
+
+    static AppThemeKind kindFromIndex(int index) =>
+        AppThemeKind.values[index % AppThemeKind.values.length];
 
   /// Направления градиента: 0 — сверху вниз, 1 — слева направо, 2 — диагональ.
   static (Alignment, Alignment) gradientAlignment(int direction) =>

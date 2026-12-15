@@ -696,7 +696,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'Начальный цвет фона',
                       TextEditingController(
                         text: hexColor(settings.backgroundStartColor ??
-                            AppTheme._themeColors[
+                            AppTheme.themeColors(
                                     AppThemeKind.values[
                                             settings.themeIndex %
                                                 AppThemeKind.values.length]
@@ -723,7 +723,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       'Конечный цвет фона',
                       TextEditingController(
                         text: hexColor(settings.backgroundEndColor ??
-                            AppTheme._themeColors[
+                            AppTheme.themeColors(
                                     AppThemeKind.values[
                                             settings.themeIndex %
                                                 AppThemeKind.values.length]
