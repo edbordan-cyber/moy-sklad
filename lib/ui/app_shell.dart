@@ -104,7 +104,9 @@ class _BottomNavBar extends StatelessWidget {
         child: Container(
           height: kBottomNavigationBarHeight + 8,
           decoration: BoxDecoration(
-            gradient: AppTheme.gradient(themeKind).copyWith(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
               colors: AppTheme.gradient(themeKind)
                   .colors
                   .map((c) => c.withValues(alpha: 0.72))

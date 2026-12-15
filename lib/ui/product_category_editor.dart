@@ -126,10 +126,12 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
               TextFormField(
                 controller: _name,
                 autofocus: widget.category == null,
-                decoration: const InputDecoration(labelText: 'Название папки'),
-                hintText: widget.category == null
-                    ? 'Например: Audi, Q7, 4M (2015–2023)'
-                    : null,
+                decoration: InputDecoration(
+                  labelText: 'Название папки',
+                  hintText: widget.category == null
+                      ? 'Например: Audi, Q7, 4M (2015–2023)'
+                      : null,
+                ),
                 validator: (value) =>
                     (value ?? '').trim().isEmpty ? 'Введите название' : null,
               ),
