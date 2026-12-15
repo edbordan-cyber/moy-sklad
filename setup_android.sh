@@ -12,8 +12,8 @@ mkdir -p android/app/src/main/kotlin/com/antigem/moy_sklad
 cp android_custom/MainActivity.kt android/app/src/main/kotlin/com/antigem/moy_sklad/MainActivity.kt
 cp android_custom/DownloadChannel.kt android/app/src/main/kotlin/com/antigem/moy_sklad/DownloadChannel.kt
 
-sed -i 's/compileSdk flutter.compileSdkVersion/compileSdk 35/' android/app/build.gradle
-sed -i 's/compileSdkVersion .*/compileSdkVersion 35/' android/app/build.gradle
+sed -i 's/compileSdk flutter.compileSdkVersion/compileSdk 35/' android/app/build.gradle.kts
+sed -i 's/compileSdkVersion .*/compileSdkVersion 35/' android/app/build.gradle.kts
 
 "$FLUTTER" pub get
 "$FLUTTER" analyze lib/ --no-fatal-infos --no-fatal-warnings
