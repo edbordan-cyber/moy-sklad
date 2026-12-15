@@ -42,14 +42,32 @@ jobs:
           cp android_custom/MainActivity.kt android/app/src/main/kotlin/com/antigem/moy_sklad/MainActivity.kt
           cp android_custom/DownloadChannel.kt android/app/src/main/kotlin/com/antigem/moy_sklad/DownloadChannel.kt
 
-      - name: Debug build.gradle.kts content
+      - name: Fix compileSdk for plugins
         shell: bash
         run: |
-          echo "=== Files ==="
-          ls -la android/app/build.gradle* 2>/dev/null || echo "No build.gradle* files"
-          echo "=== Content ==="
-          cat android/app/build.gradle.kts 2>/dev/null || echo "No build.gradle.kts"
-          cat android/app/build.gradle 2>/dev/null || echo "No build.gradle"
+          python3 << 'PYEOF'
+import re, os
+p = 'android/app/build.gradle.kts'
+if not os.path.exists(p):
+    print(f"WARNING: {p} not found")
+    for root, dirs, files in os.walk('android'):
+        for f in files:
+            if 'build.gradle' in f:
+                print(f"  Found: {os.path.join(root, f)}")
+else:
+    with open(p) as f: c = f.read()
+    before = c
+    c = re.sub(r'compileSdk\s*=\s*[\w\.]+', 'compileSdk = 36', c)
+    c = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', c)
+    with open(p, 'w') as f: f.write(c)
+    if before != c:
+        print("compileSdk patched")
+    else:
+        print("WARNING: no compileSdk line matched")
+    print("--- content ---")
+    print(c[:2000])
+    print("--- end ---")
+PYEOF
 
       - name: Install dependencies
         run: flutter pub get

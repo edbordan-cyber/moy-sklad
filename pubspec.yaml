@@ -21,7 +21,6 @@ dependencies:
   image_picker: 1.2.4
   file_picker: 13.6.3
   audioplayers: 6.8.1
-  flutter_ringtone_player: 4.0.0+4
   share_plus: 13.3.1
 
   # Бэкап и отчёты
@@ -39,3 +38,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - lib/assets/sounds/alarm.wav
+    - lib/assets/sounds/ringtone.wav
+    - lib/assets/sounds/notification.wav
