@@ -1051,10 +1051,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
     final icons = [
       Icons.auto_awesome_outlined,
-      Icons.medal,
-      Icons.home_filled,
+      Icons.construction,
+      Icons.home,
       Icons.layers_outlined,
-      Icons.crop_square,
+      Icons.filter_alt,
     ];
     return GestureDetector(
       onTap: () async {
