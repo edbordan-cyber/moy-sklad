@@ -477,11 +477,13 @@ class _FinishedCard extends StatelessWidget {
                   if (product.photos.isNotEmpty)
                     ClipRRect(
                       borderRadius: BorderRadius.circular(11),
-                      child: StoredImage(
-                        fileName: product.photos.first,
-                        fit: BoxFit.cover,
+                      child: SizedBox(
                         width: 48,
                         height: 48,
+                        child: StoredImage(
+                          fileName: product.photos.first,
+                          fit: BoxFit.cover,
+                        ),
                       ),
                     )
                   else
