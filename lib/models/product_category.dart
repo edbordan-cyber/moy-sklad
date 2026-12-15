@@ -21,6 +21,12 @@ class ProductCategory {
   /// ARGB-цвет папки (null — цвет темы).
   final int? colorValue;
 
+  /// Марка автомобиля, к которой привязана папка (опционально).
+  final String? make;
+
+  /// Модель автомобиля, к которой привязана папка (опционально).
+  final String? model;
+
   const ProductCategory({
     required this.id,
     required this.name,
@@ -29,6 +35,8 @@ class ProductCategory {
     required this.createdAt,
     this.icon = 'folder',
     this.colorValue,
+    this.make,
+    this.model,
   });
 
   factory ProductCategory.create({
@@ -37,6 +45,8 @@ class ProductCategory {
     required int level,
     String icon = 'folder',
     int? colorValue,
+    String? make,
+    String? model,
   }) {
     return ProductCategory(
       id: newId(),
@@ -46,6 +56,8 @@ class ProductCategory {
       createdAt: DateTime.now(),
       icon: icon,
       colorValue: colorValue,
+      make: make,
+      model: model,
     );
   }
 
@@ -55,8 +67,11 @@ class ProductCategory {
     int? level,
     String? icon,
     int? colorValue,
+    String? make,
+    String? model,
     bool clearColor = false,
     bool clearParent = false,
+    bool clearCar = false,
   }) => ProductCategory(
     id: id,
     name: name ?? this.name,
@@ -65,6 +80,8 @@ class ProductCategory {
     createdAt: createdAt,
     icon: icon ?? this.icon,
     colorValue: clearColor ? null : (colorValue ?? this.colorValue),
+    make: clearCar ? null : (make ?? this.make),
+    model: clearCar ? null : (model ?? this.model),
   );
 
   Map<String, Object?> toMap() => {
@@ -75,6 +92,8 @@ class ProductCategory {
     'created_at': createdAt.millisecondsSinceEpoch,
     'icon': icon,
     'color': colorValue,
+    'make': make,
+    'model': model,
   };
 
   factory ProductCategory.fromMap(Map<String, Object?> m) => ProductCategory(
@@ -87,5 +106,7 @@ class ProductCategory {
     ),
     icon: m['icon'] as String? ?? 'folder',
     colorValue: (m['color'] as num?)?.toInt(),
+    make: m['make'] as String?,
+    model: m['model'] as String?,
   );
 }

@@ -474,14 +474,25 @@ class _FinishedCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Icon(
-                    low
-                        ? Icons.warning_amber_rounded
-                        : Icons.precision_manufacturing_outlined,
-                    color: low
-                        ? Colors.redAccent
-                        : Theme.of(context).colorScheme.primary,
-                  ),
+                  if (product.photos.isNotEmpty)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(11),
+                      child: StoredImage(
+                        fileName: product.photos.first,
+                        fit: BoxFit.cover,
+                        width: 48,
+                        height: 48,
+                      ),
+                    )
+                  else
+                    Icon(
+                      low
+                          ? Icons.warning_amber_rounded
+                          : Icons.precision_manufacturing_outlined,
+                      color: low
+                          ? Colors.redAccent
+                          : Theme.of(context).colorScheme.primary,
+                    ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -800,10 +811,15 @@ class _MaterialCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: FilledButton.tonalIcon(
+                  child: OutlinedButton.icon(
                     onPressed: onPlus,
                     icon: const Icon(Icons.add),
                     label: const Text('Пополнить'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.greenAccent,
+                      iconColor: Colors.greenAccent,
+                      side: const BorderSide(color: Colors.greenAccent),
+                    ),
                   ),
                 ),
               ],

@@ -639,6 +639,221 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              const SectionTitle('Редактор тем'),
+              const SizedBox(height: 10),
+              Card(
+                color: AppThemeCard.color(currentTheme),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const ListTile(
+                      leading: Icon(Icons.color_lens_outlined),
+                      title: Text('Редактор тем'),
+                      subtitle: Text(
+                        'Настройте цвета фона, акцентов и элементов интерфейса',
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    // Тип фона
+                    const ListTile(
+                      leading: Icon(Icons.format_color_fill),
+                      title: Text('Тип фона приложения'),
+                      subtitle: Text(
+                        'Однотонный цвет или градиент',
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: SegmentedButton<int>(
+                        segments: const [
+                          ButtonSegment(
+                            value: 0,
+                            label: Text('Однотонный'),
+                            icon: Icon(Icons.format_color_fill, size: 16),
+                          ),
+                          ButtonSegment(
+                            value: 1,
+                            label: Text('Градиент'),
+                            icon: Icon(Icons.linear_scale, size: 16),
+                          ),
+                        ],
+                        selected: {
+                          settings.backgroundGradient ? 1 : 0,
+                        },
+                        onSelectionChanged: (values) async {
+                          if (values.isEmpty) return;
+                          await store.updateSettings(
+                            settings.copyWith(
+                              backgroundGradient: values.first == 1,
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Фоновый цвет / градиент
+                    _hexColorEditor(
+                      'Начальный цвет фона',
+                      TextEditingController(
+                        text: hexColor(settings.backgroundStartColor ??
+                            AppTheme._themeColors[
+                                    AppThemeKind.values[
+                                            settings.themeIndex %
+                                                AppThemeKind.values.length]
+                                        ?.gradientStart ??
+                                    0xFF0B1013)
+                                .value),
+                      ),
+                      (value) async {
+                        final parsed = parseHexColor(value);
+                        if (parsed == null) return;
+                        await store.updateSettings(
+                          settings.copyWith(backgroundStartColor: parsed),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    _paletteRow((argb) async {
+                      await store.updateSettings(
+                        settings.copyWith(backgroundStartColor: argb),
+                      );
+                    }),
+                    const SizedBox(height: 16),
+                    _hexColorEditor(
+                      'Конечный цвет фона',
+                      TextEditingController(
+                        text: hexColor(settings.backgroundEndColor ??
+                            AppTheme._themeColors[
+                                    AppThemeKind.values[
+                                            settings.themeIndex %
+                                                AppThemeKind.values.length]
+                                        ?.gradientEnd ??
+                                    0xFF00BFA5)
+                                .value),
+                      ),
+                      (value) async {
+                        final parsed = parseHexColor(value);
+                        if (parsed == null) return;
+                        await store.updateSettings(
+                          settings.copyWith(backgroundEndColor: parsed),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    _paletteRow((argb) async {
+                      await store.updateSettings(
+                        settings.copyWith(backgroundEndColor: argb),
+                      ),
+                    }),
+                    const SizedBox(height: 16),
+                    // Акцентный цвет
+                    const ListTile(
+                      leading: Icon(Icons.color_lens_outlined),
+                      title: Text('Акцентный цвет'),
+                      subtitle: Text(
+                        'Кнопки, активные вкладки, индикаторы',
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: [
+                          GestureDetector(
+                            onTap: () async {
+                              await store.updateSettings(
+                                settings.copyWith(clearAccentColor: true),
+                              );
+                            },
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: AppTheme.gradient(currentTheme),
+                                border: Border.all(
+                                  color: settings.accentColor == null
+                                      ? Theme.of(context).colorScheme.primary
+                                      : Theme.of(context)
+                                          .colorScheme
+                                          .outline
+                                          .withValues(alpha: 0.4),
+                                  width: settings.accentColor == null ? 3 : 1,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.auto_awesome,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          ...kAccentPalette.map((argb) {
+                            final selected = settings.accentColor == argb;
+                            return GestureDetector(
+                              onTap: () async {
+                                await store.updateSettings(
+                                  settings.copyWith(accentColor: argb),
+                                );
+                              },
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Color(argb),
+                                  border: Border.all(
+                                    color: selected
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Theme.of(context)
+                                            .colorScheme
+                                            .outline
+                                            .withValues(alpha: 0.4),
+                                    width: selected ? 3 : 1,
+                                  ),
+                                ),
+                                child: selected
+                                    ? const Icon(
+                                        Icons.check,
+                                        size: 18,
+                                        color: Colors.white,
+                                      )
+                                    : null,
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    // Кнопка сброса
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      child: Row(
+                        children: [
+                          TextButton.icon(
+                            onPressed: () async {
+                              await store.updateSettings(
+                                settings.copyWith(
+                                  clearGradientColors: true,
+                                  accentColor: null,
+                                  backgroundStartColor: null,
+                                  backgroundEndColor: null,
+                                  backgroundGradient: false,
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.restore),
+                            label: const Text('Сбросить до стандартной темы'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
               const SectionTitle('Теги и поиск'),
               const SizedBox(height: 10),
               Card(

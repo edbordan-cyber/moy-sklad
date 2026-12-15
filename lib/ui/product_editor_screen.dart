@@ -39,6 +39,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
   final List<TextEditingController> _quantities = [];
   final Set<String> _newPhotos = {};
   String? _selectedCategoryId;
+  final Set<String> _compatibleCategoryIds = {};
 
   late Product _draft;
   bool _saved = false;
@@ -61,6 +62,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
         : fmt(_draft.wholesalePrice!);
     _minStock.text = _draft.minStock > 0 ? fmt(_draft.minStock) : '';
     _selectedCategoryId = _draft.categoryId ?? widget.initialCategoryId;
+    _compatibleCategoryIds.addAll(_draft.compatibleCategoryIds);
     _syncControllers();
   }
 
@@ -231,6 +233,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
       photos: _draft.photos,
       components: components,
       categoryId: _selectedCategoryId,
+      compatibleCategoryIds: _compatibleCategoryIds.toList(),
     );
 
     setState(() => _busy = true);
@@ -383,6 +386,43 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                     const SizedBox(height: 14),
                     _categoryPicker(store),
                     const Divider(height: 1),
+                    const SizedBox(height: 14),
+                    const SectionTitle('Совместимость с папками каталога'),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Изделие будет отображаться в выбранных папках, '
+                      'но останется одной карточкой с общим остатком.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.onSurface
+                            .withValues(alpha: 0.6),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: store.productCategories.map((cat) {
+                        final selected = _compatibleCategoryIds.contains(
+                          cat.id,
+                        );
+                        return FilterChip(
+                          label: Text(
+                            '${'  ' * store.productCategoryDepth(cat)}${cat.name}',
+                          ),
+                          selected: selected,
+                          onSelected: (v) {
+                            setState(() {
+                              if (v) {
+                                _compatibleCategoryIds.add(cat.id);
+                              } else {
+                                _compatibleCategoryIds.remove(cat.id);
+                              }
+                            });
+                          },
+                        );
+                      }).toList(),
+                    ),
                     const SizedBox(height: 14),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,

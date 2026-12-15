@@ -528,58 +528,42 @@ class CatalogScreenState extends State<CatalogScreen> {
                 ),
               ),
               Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 280),
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween<Offset>(
-                        begin: const Offset(0.06, 0),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
-                    ),
-                  ),
-                  child: KeyedSubtree(
-                    key: ValueKey(_currentCategoryId ?? '__root__'),
-                    child: folders.isEmpty && productsAtLevel.isEmpty
-                        ? EmptyState(
-                            icon: Icons.folder_open_outlined,
-                            title: current == null
-                                ? 'Каталог пуст'
-                                : 'Папка пуста',
-                            subtitle: current == null
-                                ? 'Создайте первую папку (например, марку автомобиля) или добавьте изделие.'
-                                : 'Добавьте подпапку или изделие в этот раздел.',
-                            actionLabel: current == null
-                                ? 'Добавить папку'
-                                : 'Добавить подпапку',
-                            onAction: () => _addFolderHere(store),
-                          )
-                        : ListView(
-                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-                            children: [
-                              ...folders.map((c) => _folderTile(store, c)),
-                              ...productsAtLevel.map(
-                                (p) => store.settings.catalogViewMode == 1
-                                    ? _ProductRow(
-                                        product: p,
-                                        store: store,
-                                        onTap: () => _openDetail(p),
-                                      )
-                                    : _ProductCard(
-                                        product: p,
-                                        shortages: findShortages(
-                                          p,
-                                          store,
-                                        ).length,
-                                        onTap: () => _openDetail(p),
-                                        onEdit: () => _openEditor(store, p),
-                                      ),
-                              ),
-                            ],
-                          ),
-                  ),
+                child: KeyedSubtree(
+                  key: ValueKey(_currentCategoryId ?? '__root__'),
+                  child: folders.isEmpty && productsAtLevel.isEmpty
+                      ? EmptyState(
+                          icon: Icons.folder_open_outlined,
+                          title: current == null
+                              ? 'Каталог пуст'
+                              : 'Папка пуста',
+                          subtitle: current == null
+                              ? 'Создайте первую папку (например, марку автомобиля) или добавьте изделие.'
+                              : 'Добавьте подпапку или изделие в этот раздел.',
+                          actionLabel: current == null
+                              ? 'Добавить папку'
+                              : 'Добавить подпапку',
+                          onAction: () => _addFolderHere(store),
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+                          children: [
+                            ...folders.map((c) => _folderTile(store, c)),
+                            ...productsAtLevel.map(
+                              (p) => store.settings.catalogViewMode == 1
+                                  ? _ProductRow(
+                                      product: p,
+                                      store: store,
+                                      onTap: () => _openDetail(p),
+                                    )
+                                  : _ProductCard(
+                                      product: p,
+                                      shortages: findShortages(p, store).length,
+                                      onTap: () => _openDetail(p),
+                                      onEdit: () => _openEditor(store, p),
+                                    ),
+                            ),
+                          ],
+                        ),
                 ),
               ),
             ],

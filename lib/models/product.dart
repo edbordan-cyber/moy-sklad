@@ -109,6 +109,9 @@ class Product {
   /// Минимальный порог готового запаса: при stock <= minStock — подсветка/тревога.
   final double minStock;
 
+  /// ID папок каталога, в которых отображается это изделие (для нескольких папок).
+  final List<String> compatibleCategoryIds;
+
   const Product({
     required this.id,
     required this.name,
@@ -125,6 +128,7 @@ class Product {
     this.compatibilityTags = '',
     this.engineIds = const [],
     this.compatibleProductIds = const [],
+    this.compatibleCategoryIds = const [],
     this.stock = 0,
     this.minStock = 0,
   });
@@ -190,6 +194,7 @@ class Product {
     String? compatibilityTags,
     List<String>? engineIds,
     List<String>? compatibleProductIds,
+    List<String>? compatibleCategoryIds,
     double? stock,
     double? minStock,
   }) => Product(
@@ -212,6 +217,7 @@ class Product {
     compatibilityTags: compatibilityTags ?? this.compatibilityTags,
     engineIds: engineIds ?? this.engineIds,
     compatibleProductIds: compatibleProductIds ?? this.compatibleProductIds,
+    compatibleCategoryIds: compatibleCategoryIds ?? this.compatibleCategoryIds,
     stock: stock ?? this.stock,
     minStock: minStock ?? this.minStock,
   );
@@ -230,5 +236,6 @@ class Product {
     'compat_tags': compatibilityTags,
     'stock': stock,
     'min_stock': minStock,
+    'compat_category_ids': compatibleCategoryIds.join(','),
   };
 }

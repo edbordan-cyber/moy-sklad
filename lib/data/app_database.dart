@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 6;
+  static const int schemaVersion = 7;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -58,6 +58,7 @@ class AppDatabase {
         await _applyV4Columns(db);
         await _applyV5Columns(db);
         await _applyV6Defaults();
+        await _applyV7Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -97,6 +98,10 @@ class AppDatabase {
         // старые записи и структура таблиц не меняются.
         if (oldVersion < 6) {
           await _applyV6Defaults();
+        }
+        // Миграция на версию 7: привязка папок к авто и множественные папки для изделий.
+        if (oldVersion < 7) {
+          await _applyV7Columns(db);
         }
       },
     );
@@ -544,6 +549,10 @@ class AppDatabase {
             compatibilityTags: (row['compat_tags'] as String?) ?? '',
             stock: (row['stock'] as num?)?.toDouble() ?? 0,
             minStock: (row['min_stock'] as num?)?.toDouble() ?? 0,
+            compatibleCategoryIds: (row['compat_category_ids'] as String? ?? '')
+                .split(',')
+                .where((s) => s.isNotEmpty)
+                .toList(),
           );
         })
         .toList(growable: false);
@@ -628,7 +637,27 @@ class AppDatabase {
         });
       }
       await _writeProductLinks(tx, product);
+      await _writeProductCategoryLinks(tx, product);
     });
+  }
+
+  /// Перезаписывает связи изделия с папками каталога (многие-ко-многим).
+  Future<void> _writeProductCategoryLinks(
+    Transaction tx,
+    Product product,
+  ) async {
+    final id = product.id;
+    await tx.delete(
+      'product_category_links',
+      where: 'product_id = ?',
+      whereArgs: [id],
+    );
+    for (final catId in product.compatibleCategoryIds) {
+      await tx.insert('product_category_links', {
+        'product_id': id,
+        'category_id': catId,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
   }
 
   /// Перезаписывает симметричные связи: деталь ↔ двигатель.
@@ -887,6 +916,13 @@ class AppDatabase {
           : values['specular'] == '1',
       tileShape: int.tryParse(values['tile_shape'] ?? '') ?? 0,
       iconPreset: int.tryParse(values['icon_preset'] ?? '') ?? 0,
+      backgroundGradient: values['background_gradient'] == '1',
+      backgroundStartColor: values['background_start'] == null
+          ? null
+          : int.tryParse(values['background_start']!),
+      backgroundEndColor: values['background_end'] == null
+          ? null
+          : int.tryParse(values['background_end']!),
     );
   }
 
@@ -969,6 +1005,37 @@ class AppDatabase {
       'value': settings.historyAutoRefresh ? '1' : '0',
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     await _saveFxSettings(db, settings);
+    await _saveBackgroundSettings(db, settings);
+  }
+
+  /// Запись/удаление настроек фона.
+  Future<void> _saveBackgroundSettings(
+    Database db,
+    AppSettings settings,
+  ) async {
+    Future<void> set(String key, String value) => db.insert('app_settings', {
+      'key': key,
+      'value': value,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+    Future<void> remove(String key) =>
+        db.delete('app_settings', where: 'key = ?', whereArgs: [key]);
+
+    if (settings.backgroundGradient) {
+      await set('background_gradient', '1');
+    } else {
+      await remove('background_gradient');
+    }
+    if (settings.backgroundStartColor == null) {
+      await remove('background_start');
+    } else {
+      await set('background_start', settings.backgroundStartColor!.toString());
+    }
+    if (settings.backgroundEndColor == null) {
+      await remove('background_end');
+    } else {
+      await set('background_end', settings.backgroundEndColor!.toString());
+    }
   }
 
   /// Запись/удаление настроек интерфейса и рендеринга.
@@ -1017,6 +1084,37 @@ class AppDatabase {
   /// Дефолты не записываются — они применяются при чтении отсутствующих ключей,
   /// поэтому существующие данные и таблицы не затрагиваются.
   Future<void> _applyV6Defaults() async {}
+
+  /// Новые колонки и таблицы версии 7 (добавляются только при отсутствии).
+  static const List<(String, String, String)> _v7Columns = [
+    ('product_categories', 'make', 'TEXT'),
+    ('product_categories', 'model', 'TEXT'),
+    ('products', 'compat_category_ids', "TEXT NOT NULL DEFAULT ''"),
+  ];
+
+  /// Мягкая миграция v7: привязка папок к авто и множественные папки для изделий.
+  /// - Добавляет make/model в product_categories.
+  /// - Добавляет compat_category_ids в products (хранится как CSV).
+  /// - Создаёт таблицу product_category_links для связи许多-ко-многим.
+  /// Старые данные не перезаписываются и не удаляются.
+  Future<void> _applyV7Columns(Database db) async {
+    for (final (table, column, definition) in _v7Columns) {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      if (info.any((row) => row['name'] == column)) continue;
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+    await db.execute('''CREATE TABLE IF NOT EXISTS product_category_links (
+      product_id TEXT NOT NULL,
+      category_id TEXT NOT NULL,
+      PRIMARY KEY (product_id, category_id),
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+      FOREIGN KEY (category_id) REFERENCES product_categories(id) ON DELETE CASCADE
+    )''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_product_category_links_category '
+      'ON product_category_links(category_id)',
+    );
+  }
 
   // ---------------------------------------------------------------- готовый запас и история
   /// Изменение остатка готового изделия на delta (плюс или минус).

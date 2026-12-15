@@ -63,6 +63,15 @@ class AppSettings {
   /// 2 — Dark Titanium/Carbon, 3 — Soft Depth 3D, 4 — Flat Precision.
   final int iconPreset;
 
+  /// Фон приложения: градиент (true) или однотонный цвет (false).
+  final bool backgroundGradient;
+
+  /// Начальный цвет фона (ARGB). null — цвет темы.
+  final int? backgroundStartColor;
+
+  /// Конечный цвет фона (ARGB). null — цвет темы.
+  final int? backgroundEndColor;
+
   const AppSettings({
     this.ringtone = RingtoneKind.alarm,
     this.soundFile,
@@ -81,6 +90,9 @@ class AppSettings {
     this.specularHighlights = true,
     this.tileShape = 0,
     this.iconPreset = 0,
+    this.backgroundGradient = false,
+    this.backgroundStartColor,
+    this.backgroundEndColor,
   });
 
   AppSettings copyWith({
@@ -104,6 +116,9 @@ class AppSettings {
     bool? specularHighlights,
     int? tileShape,
     int? iconPreset,
+    bool? backgroundGradient,
+    int? backgroundStartColor,
+    int? backgroundEndColor,
   }) => AppSettings(
     ringtone: ringtone ?? this.ringtone,
     soundFile: clearSoundFile ? null : (soundFile ?? this.soundFile),
@@ -126,6 +141,9 @@ class AppSettings {
     specularHighlights: specularHighlights ?? this.specularHighlights,
     tileShape: tileShape ?? this.tileShape,
     iconPreset: iconPreset ?? this.iconPreset,
+    backgroundGradient: backgroundGradient ?? this.backgroundGradient,
+    backgroundStartColor: backgroundStartColor ?? this.backgroundStartColor,
+    backgroundEndColor: backgroundEndColor ?? this.backgroundEndColor,
   );
 
   /// Есть ли пользовательская настройка градиента.

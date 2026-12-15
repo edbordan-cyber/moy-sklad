@@ -38,6 +38,8 @@ class ProductCategoryFormSheet extends StatefulWidget {
 class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _name;
+  late final TextEditingController _make;
+  late final TextEditingController _model;
   late String _iconKey;
   int? _colorValue;
 
@@ -45,6 +47,8 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.category?.name ?? '');
+    _make = TextEditingController(text: widget.category?.make ?? '');
+    _model = TextEditingController(text: widget.category?.model ?? '');
     _iconKey = widget.category?.icon ?? 'folder';
     _colorValue = widget.category?.colorValue;
   }
@@ -52,6 +56,8 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
   @override
   void dispose() {
     _name.dispose();
+    _make.dispose();
+    _model.dispose();
     super.dispose();
   }
 
@@ -70,12 +76,17 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
             level: level,
             icon: _iconKey,
             colorValue: _colorValue,
+            make: _make.text.isNotEmpty ? _make.text.trim() : null,
+            model: _model.text.isNotEmpty ? _model.text.trim() : null,
           )
         : widget.category!.copyWith(
             name: _name.text,
             icon: _iconKey,
             colorValue: _colorValue,
             clearColor: _colorValue == null,
+            make: _make.text.isNotEmpty ? _make.text.trim() : null,
+            model: _model.text.isNotEmpty ? _model.text.trim() : null,
+            clearCar: _make.text.isEmpty && _model.text.isEmpty,
           );
     await store.saveProductCategory(result);
     if (!mounted) return;
@@ -134,6 +145,24 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
                 ),
                 validator: (value) =>
                     (value ?? '').trim().isEmpty ? 'Введите название' : null,
+              ),
+              const SizedBox(height: 20),
+              const SectionTitle('Марка и модель автомобиля'),
+              const SizedBox(height: 6),
+              TextFormField(
+                controller: _make,
+                decoration: const InputDecoration(
+                  labelText: 'Марка автомобиля',
+                  hintText: 'Например: Audi, Volkswagen, BMW',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _model,
+                decoration: const InputDecoration(
+                  labelText: 'Модель автомобиля',
+                  hintText: 'Например: Q7, Passat, X5',
+                ),
               ),
               const SizedBox(height: 20),
               const SectionTitle('Иконка папки'),

@@ -270,6 +270,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         ),
                       const Divider(),
                       _MoneyRow(
+                        label: 'Минимальный запас',
+                        value: '${fmt(product.minStock)} шт',
+                        color: product.isLowFinished ? Colors.redAccent : null,
+                      ),
+                      const Divider(),
+                      _MoneyRow(
                         label: 'Чистая прибыль',
                         value: money(product.profit),
                         color: product.profit >= 0
@@ -282,6 +288,29 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              if (product.compatibleCategoryIds.isNotEmpty) ...[
+                const SectionTitle('Папки каталога'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: product.compatibleCategoryIds.map((catId) {
+                    final cat = store.productCategoryById(catId);
+                    return Chip(
+                      label: Text(
+                        cat != null
+                            ? store
+                                  .productCategoryPath(cat)
+                                  .map((c) => c.name)
+                                  .join(' › ')
+                            : 'Папка',
+                      ),
+                      onDeleted: () {},
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 24),
+              ],
               const SectionTitle('Производство'),
               const SizedBox(height: 10),
               Row(
