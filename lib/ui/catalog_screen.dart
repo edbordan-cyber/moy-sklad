@@ -13,6 +13,19 @@ import 'product_editor_screen.dart';
 import 'product_helpers.dart';
 import 'widgets.dart';
 
+/// Единый стиль для кнопок добавления в одном ряду каталога.
+ButtonStyle catalogActionButtonStyle(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  return OutlinedButton.styleFrom(
+    foregroundColor: scheme.primary,
+    iconColor: scheme.primary,
+    side: BorderSide(color: scheme.outline.withValues(alpha: 0.5)),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+    textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+  );
+}
+
 /// Каталог изделий: многоуровневые папки (Марка → Модель → Год → Варианты).
 /// На главном экране — только корневые папки и изделия без папки;
 /// внутри папки — её подпапки и её изделия. Поиск — по всему каталогу.
@@ -45,7 +58,12 @@ class _CatalogScreenState extends State<CatalogScreen> {
     return cat == null ? const [] : store.productCategoryPath(cat);
   }
 
-  void _openFolder(String id) => setState(() => _currentCategoryId = id);
+  /// Открыть папку: из результатов поиска сразу проваливаемся внутрь,
+  /// сбрасывая поисковую строку, чтобы стали видны хлебные крошки и «Назад».
+  void _openFolder(String id) {
+    _search.clear();
+    setState(() => _currentCategoryId = id);
+  }
 
   void _goUp(AppStore store) {
     final cat = _current(store);
@@ -238,7 +256,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
       margin: const EdgeInsets.symmetric(vertical: 6),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
-        gradient: folderGradient(themeKind, cat.colorValue),
+        gradient: folderGradient(
+          themeKind,
+          cat.colorValue,
+          direction: store.settings.gradientDirection,
+          startColor: store.settings.gradientStartColor,
+          endColor: store.settings.gradientEndColor,
+        ),
         border: Border.all(color: scheme.outline.withValues(alpha: 0.25)),
       ),
       child: InkWell(
@@ -332,6 +356,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 .map((e) => e.name)
                 .join(' ');
       return p.name.toLowerCase().contains(q) ||
+          p.article.toLowerCase().contains(q) ||
           p.description.toLowerCase().contains(q) ||
           pathNames.toLowerCase().contains(q);
     }).toList();
@@ -434,14 +459,16 @@ class _CatalogScreenState extends State<CatalogScreen> {
                               ? 'Добавить папку'
                               : 'Добавить подпапку',
                         ),
+                        style: catalogActionButtonStyle(context),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: FilledButton.icon(
+                      child: OutlinedButton.icon(
                         onPressed: () => _openEditor(store, null),
-                        icon: const Icon(Icons.add),
+                        icon: const Icon(Icons.add_circle_outline),
                         label: const Text('Добавить изделие'),
+                        style: catalogActionButtonStyle(context),
                       ),
                     ),
                   ],
@@ -505,7 +532,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       controller: _search,
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
-        hintText: 'Поиск по всему каталогу (модель, год, артикул)',
+        hintText: 'Поиск по названию или артикулу...',
         prefixIcon: const Icon(Icons.search),
         suffixIcon: _searching
             ? IconButton(
@@ -594,6 +621,31 @@ class _ProductCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (product.article.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 2),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            'Арт. ${product.article}',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          ),
+                        ),
+                      ),
                     if (product.description.isNotEmpty)
                       Text(
                         product.description,

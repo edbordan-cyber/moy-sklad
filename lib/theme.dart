@@ -132,14 +132,35 @@ class AppTheme {
   static AppThemeKind kindFromIndex(int index) =>
       AppThemeKind.values[index % AppThemeKind.values.length];
 
-  /// Фирменный градиент темы (шапка, карточки папок, превью в настройках).
-  static LinearGradient gradient(AppThemeKind kind, {int? accentColor}) {
+  /// Направления градиента: 0 — сверху вниз, 1 — слева направо, 2 — диагональ.
+  static (Alignment, Alignment) gradientAlignment(int direction) => switch (
+    direction
+  ) {
+    0 => (Alignment.topCenter, Alignment.bottomCenter),
+    1 => (Alignment.centerLeft, Alignment.centerRight),
+    _ => (Alignment.topLeft, Alignment.bottomRight),
+  };
+
+  /// Градиент темы. Пользовательские цвета/направление не изменяют
+  /// предустановленные темы — они применяются только когда переданы явно.
+  static LinearGradient gradient(
+    AppThemeKind kind, {
+    int? accentColor,
+    int? direction,
+    int? startColor,
+    int? endColor,
+  }) {
     final c = _themeColors[kind]!;
-    final end = accentColor != null ? Color(accentColor) : c.gradientEnd;
+    final (begin, finish) = gradientAlignment(direction ?? 2);
     return LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
-      colors: [c.gradientStart, end],
+      begin: begin,
+      end: finish,
+      colors: [
+        startColor != null ? Color(startColor) : c.gradientStart,
+        endColor != null
+            ? Color(endColor)
+            : (accentColor != null ? Color(accentColor) : c.gradientEnd),
+      ],
     );
   }
 

@@ -106,14 +106,26 @@ class FolderIcon extends StatelessWidget {
 }
 
 /// Градиентный фон плитки папки (для фона всей карточки папки).
-LinearGradient folderGradient(AppThemeKind kind, int? colorValue) {
+LinearGradient folderGradient(
+  AppThemeKind kind,
+  int? colorValue, {
+  int direction = 2,
+  int? startColor,
+  int? endColor,
+}) {
+  final (begin, finish) = AppTheme.gradientAlignment(direction);
   if (colorValue != null) {
     final c = Color(colorValue);
     return LinearGradient(
-      begin: Alignment.topLeft,
-      end: Alignment.bottomRight,
+      begin: begin,
+      end: finish,
       colors: [_darken(c, 0.45), _darken(c, 0.8)],
     );
   }
-  return AppTheme.gradient(kind);
+  return AppTheme.gradient(
+    kind,
+    direction: direction,
+    startColor: startColor,
+    endColor: endColor,
+  );
 }

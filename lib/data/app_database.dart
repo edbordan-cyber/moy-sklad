@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 3;
+  static const int schemaVersion = 4;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -55,6 +55,7 @@ class AppDatabase {
           batch.execute(sql);
         }
         await batch.commit(noResult: true);
+        await _applyV4Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -75,6 +76,12 @@ class AppDatabase {
           for (final sql in _schemaV3) {
             await db.execute(sql);
           }
+        }
+        // Миграция на версию 4: артикул, две цены, теги и связи совместимости.
+        // Все добавления идут мягко: колонки создаются только если их ещё нет,
+        // поэтому существующие данные и настройки сохраняются без пересоздания БД.
+        if (oldVersion < 4) {
+          await _applyV4Columns(db);
         }
       },
     );
@@ -203,6 +210,34 @@ class AppDatabase {
     'ALTER TABLE product_categories ADD COLUMN icon TEXT',
     'ALTER TABLE product_categories ADD COLUMN color INTEGER',
   ];
+
+  /// Новые колонки версии 4 (добавляются только при отсутствии).
+  static const List<(String, String, String)> _v4Columns = [
+    ('products', 'article', "TEXT NOT NULL DEFAULT ''"),
+    ('products', 'regular_price', 'REAL'),
+    ('products', 'wholesale_price', 'REAL'),
+    ('products', 'compat_tags', "TEXT NOT NULL DEFAULT ''"),
+    ('materials', 'compat_tags', "TEXT NOT NULL DEFAULT ''"),
+  ];
+
+  /// Мягкая миграция: CREATE IF NOT EXISTS + проверка colum через PRAGMA.
+  Future<void> _applyV4Columns(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS product_links (
+      product_id TEXT NOT NULL,
+      linked_product_id TEXT NOT NULL,
+      link_type TEXT NOT NULL,
+      PRIMARY KEY (product_id, linked_product_id, link_type)
+    )''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_product_links_linked '
+      'ON product_links(linked_product_id)',
+    );
+    for (final (table, column, definition) in _v4Columns) {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      if (info.any((row) => row['name'] == column)) continue;
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+  }
 
   // ---------------------------------------------------------------- категории материалов
   Future<List<MaterialCategory>> getMaterialCategories() async {
@@ -409,112 +444,88 @@ class AppDatabase {
   Future<List<Product>> getProducts({String? categoryId}) async {
     final db = await database;
     final materialMap = {for (final m in await getMaterials()) m.id: m};
-    if (categoryId == null) {
-      final productRows = await db.query(
-        'products',
-        orderBy: 'created_at DESC',
-      );
-      final componentRows = await db.query(
-        'components',
-        orderBy: 'sort_order ASC',
-      );
-      final photoRows = await db.query('photos', orderBy: 'sort_order ASC');
+    final productRows = categoryId == null
+        ? await db.query('products', orderBy: 'created_at DESC')
+        : await db.query(
+            'products',
+            where: 'category_id = ?',
+            whereArgs: [categoryId],
+            orderBy: 'created_at DESC',
+          );
+    final componentRows = await db.query('components', orderBy: 'sort_order ASC');
+    final photoRows = await db.query('photos', orderBy: 'sort_order ASC');
 
-      final componentsByProduct = <String, List<ProductComponent>>{};
-      for (final row in componentRows) {
-        final c = ProductComponent.fromMap(row);
-        final material = materialMap[c.materialId];
-        final actual = material == null
-            ? c
-            : c.copyWith(
-                price: material.price,
-                materialName: material.name,
-                unit: material.unit,
-              );
-        (componentsByProduct[row['product_id'] as String] ??= []).add(actual);
-      }
-
-      final photosByProduct = <String, List<String>>{};
-      for (final row in photoRows) {
-        (photosByProduct[row['product_id'] as String] ??= []).add(
-          row['file_name'] as String,
-        );
-      }
-
-      return productRows
-          .map((row) {
-            final id = row['id'] as String;
-            return Product(
-              id: id,
-              name: row['name'] as String,
-              description: (row['description'] as String?) ?? '',
-              salePrice: (row['sale_price'] as num?)?.toDouble() ?? 0,
-              photos: photosByProduct[id] ?? const [],
-              components: componentsByProduct[id] ?? const [],
-              createdAt: DateTime.fromMillisecondsSinceEpoch(
-                (row['created_at'] as num?)?.toInt() ?? 0,
-              ),
-              updatedAt: DateTime.fromMillisecondsSinceEpoch(
-                (row['updated_at'] as num?)?.toInt() ?? 0,
-              ),
-              categoryId: row['category_id'] as String?,
+    final componentsByProduct = <String, List<ProductComponent>>{};
+    for (final row in componentRows) {
+      final c = ProductComponent.fromMap(row);
+      final material = materialMap[c.materialId];
+      final actual = material == null
+          ? c
+          : c.copyWith(
+              price: material.price,
+              materialName: material.name,
+              unit: material.unit,
             );
-          })
-          .toList(growable: false);
-    } else {
-      final productRows = await db.query(
-        'products',
-        where: 'category_id = ?',
-        whereArgs: [categoryId],
-        orderBy: 'created_at DESC',
+      (componentsByProduct[row['product_id'] as String] ??= []).add(actual);
+    }
+
+    final photosByProduct = <String, List<String>>{};
+    for (final row in photoRows) {
+      (photosByProduct[row['product_id'] as String] ??= []).add(
+        row['file_name'] as String,
       );
-      final componentRows = await db.query(
-        'components',
-        orderBy: 'sort_order ASC',
+    }
+
+    final products = productRows.map((row) {
+      final id = row['id'] as String;
+      return Product(
+        id: id,
+        name: row['name'] as String,
+        description: (row['description'] as String?) ?? '',
+        salePrice: (row['sale_price'] as num?)?.toDouble() ?? 0,
+        photos: photosByProduct[id] ?? const [],
+        components: componentsByProduct[id] ?? const [],
+        createdAt: DateTime.fromMillisecondsSinceEpoch(
+          (row['created_at'] as num?)?.toInt() ?? 0,
+        ),
+        updatedAt: DateTime.fromMillisecondsSinceEpoch(
+          (row['updated_at'] as num?)?.toInt() ?? 0,
+        ),
+        categoryId: row['category_id'] as String?,
+        article: (row['article'] as String?) ?? '',
+        regularPrice: (row['regular_price'] as num?)?.toDouble(),
+        wholesalePrice: (row['wholesale_price'] as num?)?.toDouble(),
+        compatibilityTags: (row['compat_tags'] as String?) ?? '',
       );
-      final photoRows = await db.query('photos', orderBy: 'sort_order ASC');
+    }).toList(growable: false);
 
-      final componentsByProduct = <String, List<ProductComponent>>{};
-      for (final row in componentRows) {
-        final c = ProductComponent.fromMap(row);
-        final material = materialMap[c.materialId];
-        final actual = material == null
-            ? c
-            : c.copyWith(
-                price: material.price,
-                materialName: material.name,
-                unit: material.unit,
-              );
-        (componentsByProduct[row['product_id'] as String] ??= []).add(actual);
+    await _attachProductLinks(db, products);
+    return products;
+  }
+
+  /// Двусторонние связи «деталь — двигатель» и «двигатель — совместимая деталь».
+  Future<void> _attachProductLinks(
+    Database db,
+    List<Product> products,
+  ) async {
+    final rows = await db.query('product_links');
+    final engines = <String, List<String>>{};
+    final compatibles = <String, List<String>>{};
+    for (final row in rows) {
+      final id = row['product_id'] as String;
+      final linked = row['linked_product_id'] as String;
+      if (row['link_type'] == 'engine') {
+        (engines[id] ??= []).add(linked);
+      } else if (row['link_type'] == 'compatible') {
+        (compatibles[id] ??= []).add(linked);
       }
-
-      final photosByProduct = <String, List<String>>{};
-      for (final row in photoRows) {
-        (photosByProduct[row['product_id'] as String] ??= []).add(
-          row['file_name'] as String,
-        );
-      }
-
-      return productRows
-          .map((row) {
-            final id = row['id'] as String;
-            return Product(
-              id: id,
-              name: row['name'] as String,
-              description: (row['description'] as String?) ?? '',
-              salePrice: (row['sale_price'] as num?)?.toDouble() ?? 0,
-              photos: photosByProduct[id] ?? const [],
-              components: componentsByProduct[id] ?? const [],
-              createdAt: DateTime.fromMillisecondsSinceEpoch(
-                (row['created_at'] as num?)?.toInt() ?? 0,
-              ),
-              updatedAt: DateTime.fromMillisecondsSinceEpoch(
-                (row['updated_at'] as num?)?.toInt() ?? 0,
-              ),
-              categoryId: row['category_id'] as String?,
-            );
-          })
-          .toList(growable: false);
+    }
+    for (var i = 0; i < products.length; i++) {
+      final p = products[i];
+      products[i] = p.copyWith(
+        engineIds: engines[p.id] ?? const [],
+        compatibleProductIds: compatibles[p.id] ?? const [],
+      );
     }
   }
 
@@ -570,11 +581,51 @@ class AppDatabase {
           'sort_order': i,
         });
       }
+      await _writeProductLinks(tx, product);
     });
   }
 
+  /// Перезаписывает симметричные связи: деталь ↔ двигатель.
+  Future<void> _writeProductLinks(Transaction tx, Product product) async {
+    final id = product.id;
+    await tx.delete(
+      'product_links',
+      where: 'product_id = ? OR linked_product_id = ?',
+      whereArgs: [id, id],
+    );
+    Future<void> put(String other, String type) async {
+      if (other == id) return;
+      await tx.insert('product_links', {
+        'product_id': id,
+        'linked_product_id': other,
+        'link_type': type,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      final reverse = type == 'engine' ? 'compatible' : 'engine';
+      await tx.insert('product_links', {
+        'product_id': other,
+        'linked_product_id': id,
+        'link_type': reverse,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+
+    for (final engineId in product.engineIds) {
+      await put(engineId, 'engine');
+    }
+    for (final detailId in product.compatibleProductIds) {
+      await put(detailId, 'compatible');
+    }
+  }
+
   Future<void> deleteProduct(String id) async {
-    await (await database).delete('products', where: 'id = ?', whereArgs: [id]);
+    final db = await database;
+    await db.transaction((tx) async {
+      await tx.delete(
+        'product_links',
+        where: 'product_id = ? OR linked_product_id = ?',
+        whereArgs: [id, id],
+      );
+      await tx.delete('products', where: 'id = ?', whereArgs: [id]);
+    });
   }
 
   // ---------------------------------------------------------------- история
@@ -760,6 +811,17 @@ class AppDatabase {
           ? null
           : int.tryParse(values['accent_color']!),
       iconStyle: int.tryParse(values['icon_style'] ?? '') ?? 0,
+      autoFillCompatibility:
+          values['auto_fill_compatibility'] == null
+              ? true
+              : values['auto_fill_compatibility'] == '1',
+      gradientDirection: int.tryParse(values['gradient_direction'] ?? '') ?? 2,
+      gradientStartColor: values['gradient_start'] == null
+          ? null
+          : int.tryParse(values['gradient_start']!),
+      gradientEndColor: values['gradient_end'] == null
+          ? null
+          : int.tryParse(values['gradient_end']!),
     );
   }
 
@@ -801,5 +863,37 @@ class AppDatabase {
       'key': 'icon_style',
       'value': settings.iconStyle.toString(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('app_settings', {
+      'key': 'auto_fill_compatibility',
+      'value': settings.autoFillCompatibility ? '1' : '0',
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('app_settings', {
+      'key': 'gradient_direction',
+      'value': settings.gradientDirection.toString(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    if (settings.gradientStartColor == null) {
+      await db.delete(
+        'app_settings',
+        where: 'key = ?',
+        whereArgs: ['gradient_start'],
+      );
+    } else {
+      await db.insert('app_settings', {
+        'key': 'gradient_start',
+        'value': settings.gradientStartColor.toString(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
+    if (settings.gradientEndColor == null) {
+      await db.delete(
+        'app_settings',
+        where: 'key = ?',
+        whereArgs: ['gradient_end'],
+      );
+    } else {
+      await db.insert('app_settings', {
+        'key': 'gradient_end',
+        'value': settings.gradientEndColor.toString(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    }
   }
 }

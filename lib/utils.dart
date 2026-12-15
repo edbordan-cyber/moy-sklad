@@ -47,3 +47,34 @@ String safeFileName(String name) {
       .replaceAll(' ', '_');
   return replaced.isEmpty ? 'file' : replaced;
 }
+
+/// Теги совместимости хранятся одной строкой через запятую.
+List<String> parseTags(String value) => value
+    .split(',')
+    .map((tag) => tag.trim())
+    .where((tag) => tag.isNotEmpty)
+    .toList(growable: false);
+
+/// Объединение тегов без дублей и лишних пробелов.
+List<String> mergeTags(Iterable<String> groups) {
+  final result = <String>[];
+  final seen = <String>{};
+  for (final group in groups) {
+    for (final tag in parseTags(group)) {
+      if (seen.add(tag.toLowerCase())) result.add(tag);
+    }
+  }
+  return result;
+}
+
+/// Разбор HEX-цвета (#RRGGBB или RRGGBB). Возвращает ARGB или null.
+int? parseHexColor(String text) {
+  var value = text.trim().replaceAll('#', '');
+  if (value.length == 6) value = 'FF$value';
+  if (value.length != 8) return null;
+  return int.tryParse(value, radix: 16);
+}
+
+/// HEX-представление ARGB-цвета без альфы (#RRGGBB).
+String hexColor(int argb) =>
+    '#${(argb & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';

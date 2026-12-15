@@ -87,6 +87,22 @@ class Product {
   /// ID категории каталога (null — без категории).
   final String? categoryId;
 
+  /// Артикул / код детали. Участвует в поиске.
+  final String article;
+
+  /// Обычная (розничная) и оптовая цены. null — поле не заполнено.
+  final double? regularPrice;
+  final double? wholesalePrice;
+
+  /// Теги совместимости через запятую.
+  final String compatibilityTags;
+
+  /// Двигатели, привязанные к этой детали (двусторонняя связь).
+  final List<String> engineIds;
+
+  /// Детали, для которых это изделие указано как двигатель.
+  final List<String> compatibleProductIds;
+
   const Product({
     required this.id,
     required this.name,
@@ -97,13 +113,30 @@ class Product {
     required this.createdAt,
     required this.updatedAt,
     this.categoryId,
+    this.article = '',
+    this.regularPrice,
+    this.wholesalePrice,
+    this.compatibilityTags = '',
+    this.engineIds = const [],
+    this.compatibleProductIds = const [],
   });
+
+  List<String> get tagList => parseTags(compatibilityTags);
+
+  /// Цена для калькуляции: обычная, либо прежняя цена продажи старых записей.
+  double get effectiveRegularPrice => regularPrice ?? salePrice;
 
   factory Product.create({
     required String name,
     required String description,
     required double salePrice,
     String? categoryId,
+    String article = '',
+    double? regularPrice,
+    double? wholesalePrice,
+    String compatibilityTags = '',
+    List<String> engineIds = const [],
+    List<String> compatibleProductIds = const [],
   }) {
     final now = DateTime.now();
     return Product(
@@ -116,6 +149,12 @@ class Product {
       createdAt: now,
       updatedAt: now,
       categoryId: categoryId,
+      article: article.trim(),
+      regularPrice: regularPrice,
+      wholesalePrice: wholesalePrice,
+      compatibilityTags: compatibilityTags.trim(),
+      engineIds: engineIds,
+      compatibleProductIds: compatibleProductIds,
     );
   }
 
@@ -132,6 +171,14 @@ class Product {
     List<ProductComponent>? components,
     String? categoryId,
     bool clearCategory = false,
+    String? article,
+    double? regularPrice,
+    bool clearRegularPrice = false,
+    double? wholesalePrice,
+    bool clearWholesalePrice = false,
+    String? compatibilityTags,
+    List<String>? engineIds,
+    List<String>? compatibleProductIds,
   }) => Product(
     id: id,
     name: name ?? this.name,
@@ -142,6 +189,17 @@ class Product {
     createdAt: createdAt,
     updatedAt: DateTime.now(),
     categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
+    article: article ?? this.article,
+    regularPrice: clearRegularPrice
+        ? null
+        : (regularPrice ?? this.regularPrice),
+    wholesalePrice: clearWholesalePrice
+        ? null
+        : (wholesalePrice ?? this.wholesalePrice),
+    compatibilityTags: compatibilityTags ?? this.compatibilityTags,
+    engineIds: engineIds ?? this.engineIds,
+    compatibleProductIds:
+        compatibleProductIds ?? this.compatibleProductIds,
   );
 
   Map<String, Object?> toMap() => {
@@ -152,5 +210,9 @@ class Product {
     'created_at': createdAt.millisecondsSinceEpoch,
     'updated_at': updatedAt.millisecondsSinceEpoch,
     'category_id': categoryId,
+    'article': article,
+    'regular_price': regularPrice,
+    'wholesale_price': wholesalePrice,
+    'compat_tags': compatibilityTags,
   };
 }

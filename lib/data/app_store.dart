@@ -8,6 +8,7 @@ import '../models/product.dart';
 import '../models/product_category.dart';
 import '../models/production_record.dart';
 import '../services/photo_service.dart';
+import '../utils.dart';
 import 'app_database.dart';
 
 /// Вся логика приложения в одном месте: экраны только читают состояние
@@ -197,8 +198,26 @@ class AppStore extends ChangeNotifier {
   }
 
   // ---------------------------------------------------------------- изделия
+  /// При включённой настройке деталь наследует теги от всех связанных
+  /// материалов-компонентов и двигателей/совместимых изделий.
+  Product _withInheritedTags(Product product) {
+    if (!settings.autoFillCompatibility) return product;
+    final groups = <String>[product.compatibilityTags];
+    for (final component in product.components) {
+      final material = materialById(component.materialId);
+      if (material != null) groups.add(material.compatibilityTags);
+    }
+    for (final id in [...product.engineIds, ...product.compatibleProductIds]) {
+      final linked = productById(id);
+      if (linked != null) groups.add(linked.compatibilityTags);
+    }
+    final merged = mergeTags(groups);
+    if (merged.isEmpty) return product;
+    return product.copyWith(compatibilityTags: merged.join(', '));
+  }
+
   Future<void> saveProduct(Product product) async {
-    await _db.saveProduct(product);
+    await _db.saveProduct(_withInheritedTags(product));
     await reload();
     await PhotoService.instance.keepOnlyPhotos(
       products.expand((item) => item.photos),
