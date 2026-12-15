@@ -917,12 +917,17 @@ class AppDatabase {
       tileShape: int.tryParse(values['tile_shape'] ?? '') ?? 0,
       iconPreset: int.tryParse(values['icon_preset'] ?? '') ?? 0,
       backgroundGradient: values['background_gradient'] == '1',
-      backgroundStartColor: values['background_start'] == null
+      surfaceColor: values['surface_color'] == null
           ? null
-          : int.tryParse(values['background_start']!),
-      backgroundEndColor: values['background_end'] == null
+          : int.tryParse(values['surface_color']!),
+      buttonColor: values['button_color'] == null
           ? null
-          : int.tryParse(values['background_end']!),
+          : int.tryParse(values['button_color']!),
+      textColor:
+          values['text_color'] == null ? null : int.tryParse(values['text_color']!),
+      textSecondaryColor: values['text_secondary_color'] == null
+          ? null
+          : int.tryParse(values['text_secondary_color']!),
     );
   }
 
@@ -1026,15 +1031,25 @@ class AppDatabase {
     } else {
       await remove('background_gradient');
     }
-    if (settings.backgroundStartColor == null) {
-      await remove('background_start');
+    if (settings.surfaceColor == null) {
+      await remove('surface_color');
     } else {
-      await set('background_start', settings.backgroundStartColor!.toString());
+      await set('surface_color', settings.surfaceColor!.toString());
     }
-    if (settings.backgroundEndColor == null) {
-      await remove('background_end');
+    if (settings.buttonColor == null) {
+      await remove('button_color');
     } else {
-      await set('background_end', settings.backgroundEndColor!.toString());
+      await set('button_color', settings.buttonColor!.toString());
+    }
+    if (settings.textColor == null) {
+      await remove('text_color');
+    } else {
+      await set('text_color', settings.textColor!.toString());
+    }
+    if (settings.textSecondaryColor == null) {
+      await remove('text_secondary_color');
+    } else {
+      await set('text_secondary_color', settings.textSecondaryColor!.toString());
     }
   }
 

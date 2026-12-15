@@ -10,7 +10,6 @@ import '../services/photo_service.dart';
 import '../services/sound_service.dart';
 import '../theme.dart';
 import '../utils.dart';
-import 'folder_icon.dart';
 import 'glass.dart';
 import 'widgets.dart';
 
@@ -24,57 +23,98 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _busy = false;
 
-  final _startHex = TextEditingController();
-  final _endHex = TextEditingController();
-  late Color _previewStart;
-  late Color _previewEnd;
-  late int _previewDirection;
-
-  @override
-  void initState() {
-    super.initState();
-    final settings = context.read<AppStore>().settings;
-    final kind =
-        AppThemeKind.values[settings.themeIndex % AppThemeKind.values.length];
-    final gradient = AppTheme.gradient(
-      kind,
-      direction: settings.gradientDirection,
-      startColor: settings.gradientStartColor,
-      endColor: settings.gradientEndColor,
-    );
-    _previewStart = gradient.colors.first;
-    _previewEnd = gradient.colors.last;
-    _previewDirection = settings.gradientDirection;
-    _startHex.text = hexColor(_previewStart.value);
-    _endHex.text = hexColor(_previewEnd.value);
+  /// Эффективный цвет фона для расчёта контраста.
+  Color _effectiveBackground(AppThemeKind kind, AppSettings settings) {
+    final custom = settings.gradientStartColor;
+    if (custom != null) return Color(custom);
+    if (settings.backgroundGradient) return kind.gradientStart;
+    return AppTheme.canvasOf(kind);
   }
 
-  @override
-  void dispose() {
-    _startHex.dispose();
-    _endHex.dispose();
-    super.dispose();
-  }
-
-  /// Мгновенно обновляет предпросмотр и сохраняет настройку в БД.
-  Future<void> _applyGradient(AppStore store, AppSettings next) async {
-    final kind =
-        AppThemeKind.values[next.themeIndex % AppThemeKind.values.length];
-    final gradient = AppTheme.gradient(
-      kind,
-      direction: next.gradientDirection,
-      startColor: next.gradientStartColor,
-      endColor: next.gradientEndColor,
+  /// Строка выбора цвета: подпись, HEX-поле, палитра, контраст (опционально).
+  Widget _colorBlock({
+    required String label,
+    required String subtitle,
+    required int? value,
+    required Color fallback,
+    required ValueChanged<int> onPick,
+    VoidCallback? onClear,
+    Color? contrastAgainst,
+  }) {
+    final effective = value != null ? Color(value) : fallback;
+    final contrast =
+        contrastAgainst == null ? null : AppTheme.contrastRatio(effective, contrastAgainst);
+    final ok = contrast == null || contrast >= 4.5;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+                ),
+              ),
+              if (onClear != null && value != null)
+                TextButton(
+                  onPressed: onClear,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: const Text('Сбросить'),
+                ),
+            ],
+          ),
+          Text(
+            subtitle,
+            style: TextStyle(
+              fontSize: 11,
+              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+            ),
+          ),
+          const SizedBox(height: 6),
+          _hexColorEditor(
+            'HEX (#RRGGBB)',
+            TextEditingController(text: hexColor(effective.value)),
+            (hex) {
+              final parsed = parseHexColor(hex);
+              if (parsed != null) onPick(parsed);
+            },
+          ),
+          const SizedBox(height: 8),
+          _paletteRow(onPick),
+          if (contrast != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  ok ? Icons.check_circle : Icons.warning_amber_rounded,
+                  size: 16,
+                  color: ok ? Colors.greenAccent : Colors.orangeAccent,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  ok
+                      ? 'Контраст с фоном ${contrast.toStringAsFixed(1)}:1 — хорошо'
+                      : 'Контраст ${contrast.toStringAsFixed(1)}:1 — низкий, текст может быть плохо виден',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: ok
+                        ? Colors.greenAccent
+                        : Colors.orangeAccent,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
-    if (!mounted) return;
-    setState(() {
-      _previewStart = gradient.colors.first;
-      _previewEnd = gradient.colors.last;
-      _previewDirection = next.gradientDirection;
-      _startHex.text = hexColor(_previewStart.value);
-      _endHex.text = hexColor(_previewEnd.value);
-    });
-    await store.updateSettings(next);
   }
 
   Widget _hexColorEditor(
@@ -335,6 +375,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final settings = store.settings;
         final currentTheme = AppThemeKind
             .values[settings.themeIndex % AppThemeKind.values.length];
+        final scheme = Theme.of(context).colorScheme;
+        final backgroundGradientOn = settings.backgroundGradient;
+        final effStart = settings.gradientStartColor != null
+            ? Color(settings.gradientStartColor!)
+            : currentTheme.gradientStart;
+        final effEnd = settings.gradientEndColor != null
+            ? Color(settings.gradientEndColor!)
+            : currentTheme.gradientEnd;
+        final contrastBg = _effectiveBackground(currentTheme, settings);
+        final cardColor = settings.surfaceColor != null
+            ? Color(settings.surfaceColor!)
+            : AppThemeCard.color(currentTheme);
+        final buttonColor = settings.buttonColor != null
+            ? Color(settings.buttonColor!)
+            : scheme.primary;
+        final onButton = AppTheme.onColor(buttonColor);
+        final textPrimary = settings.textColor != null
+            ? Color(settings.textColor!)
+            : scheme.onSurface;
+        final textSecondary = settings.textSecondaryColor != null
+            ? Color(settings.textSecondaryColor!)
+            : scheme.onSurfaceVariant;
         return Scaffold(
           appBar: AppBar(title: const Text('Настройки')),
           body: ListView(
@@ -380,80 +442,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const Divider(height: 1),
                     const ListTile(
-                      leading: Icon(Icons.color_lens_outlined),
-                      title: Text('Акцентный цвет'),
-                      subtitle: Text('Кнопки, активные вкладки и выделение'),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          GestureDetector(
-                            onTap: () async {
-                              await store.updateSettings(
-                                settings.copyWith(clearAccentColor: true),
-                              );
-                            },
-                            child: Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: AppTheme.gradient(currentTheme),
-                                border: Border.all(
-                                  color: settings.accentColor == null
-                                      ? Theme.of(context).colorScheme.primary
-                                      : Theme.of(context).colorScheme.outline
-                                            .withValues(alpha: 0.4),
-                                  width: settings.accentColor == null ? 3 : 1,
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.auto_awesome,
-                                size: 16,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                          ...kAccentPalette.map((argb) {
-                            final selected = settings.accentColor == argb;
-                            return GestureDetector(
-                              onTap: () async {
-                                await store.updateSettings(
-                                  settings.copyWith(accentColor: argb),
-                                );
-                              },
-                              child: Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Color(argb),
-                                  border: Border.all(
-                                    color: selected
-                                        ? Theme.of(context).colorScheme.primary
-                                        : Theme.of(context).colorScheme.outline
-                                              .withValues(alpha: 0.4),
-                                    width: selected ? 3 : 1,
-                                  ),
-                                ),
-                                child: selected
-                                    ? const Icon(
-                                        Icons.check,
-                                        size: 18,
-                                        color: Colors.white,
-                                      )
-                                    : null,
-                              ),
-                            );
-                          }),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1),
-                    const ListTile(
                       leading: Icon(Icons.apps_outlined),
                       title: Text('Стиль иконок'),
                       subtitle: Text('Контурные, залитые или двухцветные'),
@@ -491,138 +479,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         );
                       },
                     ),
-                    const Divider(height: 1),
-                    const ListTile(
-                      leading: Icon(Icons.blur_on),
-                      title: Text('Свой градиент'),
-                      subtitle: Text(
-                        'Направление, цвет Точки А и Точки Б с мгновенным предпросмотром',
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SegmentedButton<int>(
-                            segments: const [
-                              ButtonSegment(
-                                value: 0,
-                                label: Text('Сверху вниз'),
-                                icon: Icon(Icons.arrow_downward, size: 16),
-                              ),
-                              ButtonSegment(
-                                value: 1,
-                                label: Text('Слева направо'),
-                                icon: Icon(Icons.arrow_forward, size: 16),
-                              ),
-                              ButtonSegment(
-                                value: 2,
-                                label: Text('По диагонали'),
-                                icon: Icon(Icons.south_east, size: 16),
-                              ),
-                            ],
-                            selected: {settings.gradientDirection},
-                            onSelectionChanged: (values) async {
-                              if (values.isEmpty) return;
-                              await _applyGradient(
-                                store,
-                                settings.copyWith(
-                                  gradientDirection: values.first,
-                                ),
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 14),
-                          Container(
-                            height: 76,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(16),
-                              gradient: LinearGradient(
-                                begin: AppTheme.gradientAlignment(
-                                  _previewDirection,
-                                ).$1,
-                                end: AppTheme.gradientAlignment(
-                                  _previewDirection,
-                                ).$2,
-                                colors: [_previewStart, _previewEnd],
-                              ),
-                              border: Border.all(
-                                color: Theme.of(context).colorScheme.outline
-                                    .withValues(alpha: 0.4),
-                              ),
-                            ),
-                            child: const Center(
-                              child: Text(
-                                'Предпросмотр градиента',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  shadows: [
-                                    Shadow(
-                                      color: Colors.black54,
-                                      blurRadius: 4,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          _hexColorEditor(
-                            'Точка А — начальный цвет',
-                            _startHex,
-                            (value) async {
-                              final parsed = parseHexColor(value);
-                              if (parsed == null) return;
-                              await _applyGradient(
-                                store,
-                                settings.copyWith(gradientStartColor: parsed),
-                              );
-                            },
-                          ),
-                          const SizedBox(height: 8),
-                          _paletteRow((argb) async {
-                            await _applyGradient(
-                              store,
-                              settings.copyWith(gradientStartColor: argb),
-                            );
-                          }),
-                          const SizedBox(height: 16),
-                          _hexColorEditor('Точка Б — конечный цвет', _endHex, (
-                            value,
-                          ) async {
-                            final parsed = parseHexColor(value);
-                            if (parsed == null) return;
-                            await _applyGradient(
-                              store,
-                              settings.copyWith(gradientEndColor: parsed),
-                            );
-                          }),
-                          const SizedBox(height: 8),
-                          _paletteRow((argb) async {
-                            await _applyGradient(
-                              store,
-                              settings.copyWith(gradientEndColor: argb),
-                            );
-                          }),
-                          const SizedBox(height: 8),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              onPressed: () async {
-                                await _applyGradient(
-                                  store,
-                                  settings.copyWith(clearGradientColors: true),
-                                );
-                              },
-                              icon: const Icon(Icons.restore),
-                              label: const Text('Сбросить на цвет темы'),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                       child: Text(
@@ -650,17 +506,133 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       leading: Icon(Icons.color_lens_outlined),
                       title: Text('Редактор тем'),
                       subtitle: Text(
-                        'Настройте цвета фона, акцентов и элементов интерфейса',
+                        'Фон, карточки, кнопки и текст — изменения видны сразу',
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    // Живой предпросмотр
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                      child: Container(
+                        height: 132,
+                        padding: const EdgeInsets.all(12),
+                        alignment: Alignment.centerLeft,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: scheme.outline.withValues(alpha: 0.35),
+                          ),
+                          gradient: backgroundGradientOn
+                              ? LinearGradient(
+                                  begin: AppTheme.gradientAlignment(
+                                    settings.gradientDirection,
+                                  ).$1,
+                                  end: AppTheme.gradientAlignment(
+                                    settings.gradientDirection,
+                                  ).$2,
+                                  colors: [effStart, effEnd],
+                                )
+                              : null,
+                          color: backgroundGradientOn ? null : contrastBg,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                          decoration: BoxDecoration(
+                            color: cardColor,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: scheme.outline.withValues(alpha: 0.25),
+                            ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Colors.black26,
+                                blurRadius: 8,
+                                offset: Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'ВД-0412 · Водосток',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                  color: textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Остаток: 18 шт · Артикул ВД-0412',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  FilledButton(
+                                    onPressed: () {},
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: buttonColor,
+                                      foregroundColor: onButton,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
+                                      ),
+                                      minimumSize: const Size(0, 32),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                      textStyle: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    child: const Text('В производство'),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Container(
+                                    width: 14,
+                                    height: 14,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Акцент',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                      child: Text(
+                        'Живой предпросмотр: фон, карточка, текст и кнопка',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: scheme.onSurface.withValues(alpha: 0.6),
+                        ),
                       ),
                     ),
                     const Divider(height: 1),
                     // Тип фона
                     const ListTile(
                       leading: Icon(Icons.format_color_fill),
-                      title: Text('Тип фона приложения'),
-                      subtitle: Text(
-                        'Однотонный цвет или градиент',
-                      ),
+                      title: Text('Фон приложения'),
+                      subtitle: Text('Сплошной цвет или градиент'),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -677,9 +649,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             icon: Icon(Icons.linear_scale, size: 16),
                           ),
                         ],
-                        selected: {
-                          settings.backgroundGradient ? 1 : 0,
-                        },
+                        selected: {settings.backgroundGradient ? 1 : 0},
                         onSelectionChanged: (values) async {
                           if (values.isEmpty) return;
                           await store.updateSettings(
@@ -690,162 +660,182 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         },
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    // Фоновый цвет / градиент
-                    _hexColorEditor(
-                      'Начальный цвет фона',
-                      TextEditingController(
-                        text: hexColor(settings.backgroundStartColor ??
-                            AppTheme.themeColors(
-                                    AppThemeKind.values[
-                                            settings.themeIndex %
-                                                AppThemeKind.values.length]
-                                        ?.gradientStart ??
-                                    0xFF0B1013)
-                                .value),
-                      ),
-                      (value) async {
-                        final parsed = parseHexColor(value);
-                        if (parsed == null) return;
-                        await store.updateSettings(
-                          settings.copyWith(backgroundStartColor: parsed),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    _paletteRow((argb) async {
-                      await store.updateSettings(
-                        settings.copyWith(backgroundStartColor: argb),
-                      );
-                    }),
-                    const SizedBox(height: 16),
-                    _hexColorEditor(
-                      'Конечный цвет фона',
-                      TextEditingController(
-                        text: hexColor(settings.backgroundEndColor ??
-                            AppTheme.themeColors(
-                                    AppThemeKind.values[
-                                            settings.themeIndex %
-                                                AppThemeKind.values.length]
-                                        ?.gradientEnd ??
-                                    0xFF00BFA5)
-                                .value),
-                      ),
-                      (value) async {
-                        final parsed = parseHexColor(value);
-                        if (parsed == null) return;
-                        await store.updateSettings(
-                          settings.copyWith(backgroundEndColor: parsed),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    _paletteRow((argb) async {
-                      await store.updateSettings(
-                        settings.copyWith(backgroundEndColor: argb),
-                      ),
-                    }),
-                    const SizedBox(height: 16),
-                    // Акцентный цвет
-                    const ListTile(
-                      leading: Icon(Icons.color_lens_outlined),
-                      title: Text('Акцентный цвет'),
-                      subtitle: Text(
-                        'Кнопки, активные вкладки, индикаторы',
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          GestureDetector(
-                            onTap: () async {
-                              await store.updateSettings(
-                                settings.copyWith(clearAccentColor: true),
-                              );
-                            },
-                            child: Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: AppTheme.gradient(currentTheme),
-                                border: Border.all(
-                                  color: settings.accentColor == null
-                                      ? Theme.of(context).colorScheme.primary
-                                      : Theme.of(context)
-                                          .colorScheme
-                                          .outline
-                                          .withValues(alpha: 0.4),
-                                  width: settings.accentColor == null ? 3 : 1,
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.auto_awesome,
-                                size: 16,
-                                color: Colors.white,
-                              ),
+                    if (settings.backgroundGradient) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: SegmentedButton<int>(
+                          segments: const [
+                            ButtonSegment(
+                              value: 0,
+                              label: Text('Сверху вниз'),
+                              icon: Icon(Icons.arrow_downward, size: 16),
                             ),
-                          ),
-                          ...kAccentPalette.map((argb) {
-                            final selected = settings.accentColor == argb;
-                            return GestureDetector(
-                              onTap: () async {
-                                await store.updateSettings(
-                                  settings.copyWith(accentColor: argb),
-                                );
-                              },
-                              child: Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Color(argb),
-                                  border: Border.all(
-                                    color: selected
-                                        ? Theme.of(context).colorScheme.primary
-                                        : Theme.of(context)
-                                            .colorScheme
-                                            .outline
-                                            .withValues(alpha: 0.4),
-                                    width: selected ? 3 : 1,
-                                  ),
-                                ),
-                                child: selected
-                                    ? const Icon(
-                                        Icons.check,
-                                        size: 18,
-                                        color: Colors.white,
-                                      )
-                                    : null,
+                            ButtonSegment(
+                              value: 1,
+                              label: Text('Слева направо'),
+                              icon: Icon(Icons.arrow_forward, size: 16),
+                            ),
+                            ButtonSegment(
+                              value: 2,
+                              label: Text('Диагональ'),
+                              icon: Icon(Icons.south_east, size: 16),
+                            ),
+                          ],
+                          selected: {settings.gradientDirection},
+                          onSelectionChanged: (values) async {
+                            if (values.isEmpty) return;
+                            await store.updateSettings(
+                              settings.copyWith(
+                                gradientDirection: values.first,
                               ),
                             );
-                          }),
-                        ],
+                          },
+                        ),
+                      ),
+                    ],
+                    _colorBlock(
+                      label: settings.backgroundGradient
+                          ? 'Цвет фона А (начало)'
+                          : 'Цвет фона',
+                      subtitle: 'Фон всех экранов приложения',
+                      value: settings.gradientStartColor,
+                      fallback: backgroundGradientOn
+                          ? currentTheme.gradientStart
+                          : AppTheme.canvasOf(currentTheme),
+                      onPick: (argb) => store.updateSettings(
+                        settings.copyWith(gradientStartColor: argb),
+                      ),
+                    ),
+                    if (settings.backgroundGradient)
+                      _colorBlock(
+                        label: 'Цвет фона Б (конец)',
+                        subtitle: 'Второй цвет градиента фона',
+                        value: settings.gradientEndColor,
+                        fallback: currentTheme.gradientEnd,
+                        onPick: (argb) => store.updateSettings(
+                          settings.copyWith(gradientEndColor: argb),
+                        ),
+                      ),
+                    if (settings.gradientStartColor != null ||
+                        settings.gradientEndColor != null)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () async {
+                              await store.updateSettings(
+                                settings.copyWith(clearGradientColors: true),
+                              );
+                            },
+                            icon: const Icon(Icons.restore, size: 18),
+                            label: const Text('Вернуть цвета темы'),
+                          ),
+                        ),
+                      ),
+                    const Divider(height: 1),
+                    _colorBlock(
+                      label: 'Акцентный цвет',
+                      subtitle: 'Кнопки, активные вкладки, индикаторы',
+                      value: settings.accentColor,
+                      fallback: scheme.primary,
+                      onPick: (argb) => store.updateSettings(
+                        settings.copyWith(accentColor: argb),
+                      ),
+                      onClear: () => store.updateSettings(
+                        settings.copyWith(clearAccentColor: true),
                       ),
                     ),
                     const Divider(height: 1),
-                    // Кнопка сброса
+                    _colorBlock(
+                      label: 'Цвет карточек и панелей',
+                      subtitle: 'Все карточки, панели и диалоги',
+                      value: settings.surfaceColor,
+                      fallback: AppThemeCard.color(currentTheme),
+                      onPick: (argb) => store.updateSettings(
+                        settings.copyWith(surfaceColor: argb),
+                      ),
+                      onClear: () => store.updateSettings(
+                        settings.copyWith(clearSurfaceColor: true),
+                      ),
+                    ),
+                    _colorBlock(
+                      label: 'Цвет кнопок',
+                      subtitle: 'Основные кнопки действий',
+                      value: settings.buttonColor,
+                      fallback: scheme.primary,
+                      onPick: (argb) => store.updateSettings(
+                        settings.copyWith(buttonColor: argb),
+                      ),
+                      onClear: () => store.updateSettings(
+                        settings.copyWith(clearButtonColor: true),
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    _colorBlock(
+                      label: 'Основной текст',
+                      subtitle: 'Заголовки и основной текст',
+                      value: settings.textColor,
+                      fallback: scheme.onSurface,
+                      onPick: (argb) => store.updateSettings(
+                        settings.copyWith(textColor: argb),
+                      ),
+                      onClear: () => store.updateSettings(
+                        settings.copyWith(clearTextColor: true),
+                      ),
+                      contrastAgainst: contrastBg,
+                    ),
+                    _colorBlock(
+                      label: 'Второстепенный текст',
+                      subtitle: 'Подписи, подсказки и второстепенная информация',
+                      value: settings.textSecondaryColor,
+                      fallback: scheme.onSurfaceVariant,
+                      onPick: (argb) => store.updateSettings(
+                        settings.copyWith(textSecondaryColor: argb),
+                      ),
+                      onClear: () => store.updateSettings(
+                        settings.copyWith(clearTextSecondaryColor: true),
+                      ),
+                      contrastAgainst: contrastBg,
+                    ),
+                    const Divider(height: 1),
+                    // Сброс всех настроек темы
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                       child: Row(
                         children: [
+                          Icon(
+                            Icons.restart_alt,
+                            color: scheme.onSurface.withValues(alpha: 0.7),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              'Вернуть все цвета к стандартным',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurface.withValues(alpha: 0.7),
+                              ),
+                            ),
+                          ),
                           TextButton.icon(
                             onPressed: () async {
                               await store.updateSettings(
                                 settings.copyWith(
-                                  clearGradientColors: true,
-                                  accentColor: null,
-                                  backgroundStartColor: null,
-                                  backgroundEndColor: null,
+                                  themeIndex: 0,
+                                  gradientDirection: 2,
                                   backgroundGradient: false,
+                                  clearGradientColors: true,
+                                  clearAccentColor: true,
+                                  clearSurfaceColor: true,
+                                  clearButtonColor: true,
+                                  clearTextColor: true,
+                                  clearTextSecondaryColor: true,
                                 ),
                               );
                             },
-                            icon: const Icon(Icons.restore),
-                            label: const Text('Сбросить до стандартной темы'),
+                            icon: const Icon(Icons.restore, size: 18),
+                            label: const Text('Сбросить на стандартную тему'),
                           ),
                         ],
                       ),

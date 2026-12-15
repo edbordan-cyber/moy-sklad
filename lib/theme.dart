@@ -1,4 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
+import 'models/app_settings.dart';
 
 /// Дизайнерские темы оформления в стиле iOS (8 схем с градиентами).
 enum AppThemeKind {
@@ -127,10 +131,70 @@ final Map<AppThemeKind, _ThemeColors> _themeColors = {
 /// Публичный доступ к цветам темы для настроек/превью.
 _ThemeColors themeColors(AppThemeKind kind) => _themeColors[kind]!;
 
+extension AppThemeKindGradient on AppThemeKind {
+  Color get gradientStart => _themeColors[this]!.gradientStart;
+  Color get gradientEnd => _themeColors[this]!.gradientEnd;
+}
+
 /// Темы Материал 3 в эстетике iOS: мягкие карточки (20 px), тонкие границы,
 /// стеклянные панели задаются градиентами шапок и нижней навигации.
 class AppTheme {
   AppTheme._();
+
+  static _ThemeColors themeColors(AppThemeKind kind) => _themeColors[kind]!;
+
+  /// Цвет фона пресета (для превью и редактора тем).
+  static Color canvasOf(AppThemeKind kind) => _themeColors[kind]!.canvas;
+
+  /// Относительная яркость (WCAG) для расчёта контраста.
+  static double luminance(Color color) {
+    double channel(double v) =>
+        v <= 0.03928 ? v / 12.92 : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+    return 0.2126 * channel(color.r) +
+        0.7152 * channel(color.g) +
+        0.0722 * channel(color.b);
+  }
+
+  /// Контраст двух цветов по WCAG 2.1 (1.0–21.0).
+  static double contrastRatio(Color a, Color b) {
+    final la = luminance(a);
+    final lb = luminance(b);
+    final hi = math.max(la, lb);
+    final lo = math.min(la, lb);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  /// Читаемый цвет текста/иконок поверх [background] (чёрный или белый).
+  static Color onColor(Color background) =>
+      contrastRatio(background, const Color(0xFFFFFFFF)) >=
+              contrastRatio(background, const Color(0xFF000000))
+          ? const Color(0xFFFFFFFF)
+          : const Color(0xFF000000);
+
+  /// Эффективный фон приложения (декорация) по настройкам, либо null,
+  /// если используется стандартный фон темы.
+  static BoxDecoration? backgroundDecoration(AppSettings settings) {
+    final kind = kindFromIndex(settings.themeIndex);
+    final colors = _themeColors[kind]!;
+    final start = settings.gradientStartColor != null
+        ? Color(settings.gradientStartColor!)
+        : null;
+    final end = settings.gradientEndColor != null
+        ? Color(settings.gradientEndColor!)
+        : null;
+    if (settings.backgroundGradient) {
+      final (begin, finish) = gradientAlignment(settings.gradientDirection);
+      return BoxDecoration(
+        gradient: LinearGradient(
+          begin: begin,
+          end: finish,
+          colors: [start ?? colors.gradientStart, end ?? colors.gradientEnd],
+        ),
+      );
+    }
+    if (start != null) return BoxDecoration(color: start);
+    return null;
+  }
 
   static AppThemeKind kindFromIndex(int index) =>
       AppThemeKind.values[index % AppThemeKind.values.length];
@@ -170,19 +234,36 @@ class AppTheme {
     _ThemeColors colors,
     Brightness brightness, {
     int? accentColor,
+    int? surfaceColor,
+    int? buttonColor,
+    int? textColor,
+    int? textSecondaryColor,
+    bool transparentScaffoldBackground = false,
   }) {
+    final isLight = brightness == Brightness.light;
     final scheme = ColorScheme.fromSeed(
       seedColor: accentColor != null ? Color(accentColor) : colors.seed,
       brightness: brightness,
-      surface: colors.surface,
+      surface: surfaceColor != null ? Color(surfaceColor) : colors.surface,
+    ).copyWith(
+      primary: accentColor != null ? Color(accentColor) : null,
+      onSurface: textColor != null ? Color(textColor) : null,
+      onSurfaceVariant:
+          textSecondaryColor != null ? Color(textSecondaryColor) : null,
     );
-    final isLight = brightness == Brightness.light;
+    final effectiveSurface =
+        surfaceColor != null ? Color(surfaceColor) : colors.surface;
+    final effectiveButton =
+        buttonColor != null ? Color(buttonColor) : scheme.primary;
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      scaffoldBackgroundColor: colors.canvas,
+      // При пользовательском фоне (градиент/сплошной) фон Scaffold делаем
+      // прозрачным — градиент рисует MaterialApp builder (см. main.dart).
+      scaffoldBackgroundColor:
+          transparentScaffoldBackground ? Colors.transparent : colors.canvas,
       appBarTheme: AppBarTheme(
-        backgroundColor: colors.surface,
+        backgroundColor: effectiveSurface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
@@ -191,6 +272,7 @@ class AppTheme {
       cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
+        color: surfaceColor != null ? Color(surfaceColor) : null,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(
@@ -224,7 +306,7 @@ class AppTheme {
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(
-            color: accentColor != null ? Color(accentColor) : colors.seed,
+            color: effectiveButton,
             width: 1.5,
           ),
         ),
@@ -236,6 +318,9 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          backgroundColor: buttonColor != null ? Color(buttonColor) : null,
+          foregroundColor:
+              buttonColor != null ? onColor(Color(buttonColor)) : null,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -246,12 +331,12 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: colors.surface,
+        backgroundColor: effectiveSurface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: colors.surface,
+        backgroundColor: effectiveSurface,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -271,6 +356,25 @@ class AppTheme {
       _themeColors[kind]!,
       brightness,
       accentColor: accentColor,
+    );
+  }
+
+  /// Полная тема из настроек пользователя (акцент, карточки, кнопки, текст, фон).
+  static ThemeData fromSettings(AppSettings settings) {
+    final kind = kindFromIndex(settings.themeIndex);
+    final brightness = kind == AppThemeKind.daylight
+        ? Brightness.light
+        : Brightness.dark;
+    final hasCustomBackground = backgroundDecoration(settings) != null;
+    return _buildTheme(
+      _themeColors[kind]!,
+      brightness,
+      accentColor: settings.accentColor,
+      surfaceColor: settings.surfaceColor,
+      buttonColor: settings.buttonColor,
+      textColor: settings.textColor,
+      textSecondaryColor: settings.textSecondaryColor,
+      transparentScaffoldBackground: hasCustomBackground,
     );
   }
 }

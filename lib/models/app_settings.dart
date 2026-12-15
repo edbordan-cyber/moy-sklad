@@ -9,6 +9,8 @@ extension RingtoneKindLabel on RingtoneKind {
   };
 }
 
+
+
 /// Настройки оповещений и оформления. Хранятся в той же БД, поэтому попадают в бэкап.
 class AppSettings {
   final RingtoneKind ringtone;
@@ -64,13 +66,20 @@ class AppSettings {
   final int iconPreset;
 
   /// Фон приложения: градиент (true) или однотонный цвет (false).
+  /// Цвета фона берутся из gradientStartColor/gradientEndColor.
   final bool backgroundGradient;
 
-  /// Начальный цвет фона (ARGB). null — цвет темы.
-  final int? backgroundStartColor;
+  /// Цвет карточек и панелей (ARGB). null — цвет темы.
+  final int? surfaceColor;
 
-  /// Конечный цвет фона (ARGB). null — цвет темы.
-  final int? backgroundEndColor;
+  /// Цвет кнопок (ARGB). null — акцент темы.
+  final int? buttonColor;
+
+  /// Основной цвет текста (ARGB). null — цвет темы.
+  final int? textColor;
+
+  /// Второстепенный цвет текста (ARGB). null — цвет темы.
+  final int? textSecondaryColor;
 
   const AppSettings({
     this.ringtone = RingtoneKind.alarm,
@@ -91,8 +100,10 @@ class AppSettings {
     this.tileShape = 0,
     this.iconPreset = 0,
     this.backgroundGradient = false,
-    this.backgroundStartColor,
-    this.backgroundEndColor,
+    this.surfaceColor,
+    this.buttonColor,
+    this.textColor,
+    this.textSecondaryColor,
   });
 
   AppSettings copyWith({
@@ -117,8 +128,14 @@ class AppSettings {
     int? tileShape,
     int? iconPreset,
     bool? backgroundGradient,
-    int? backgroundStartColor,
-    int? backgroundEndColor,
+    int? surfaceColor,
+    int? buttonColor,
+    int? textColor,
+    int? textSecondaryColor,
+    bool clearSurfaceColor = false,
+    bool clearButtonColor = false,
+    bool clearTextColor = false,
+    bool clearTextSecondaryColor = false,
   }) => AppSettings(
     ringtone: ringtone ?? this.ringtone,
     soundFile: clearSoundFile ? null : (soundFile ?? this.soundFile),
@@ -142,8 +159,12 @@ class AppSettings {
     tileShape: tileShape ?? this.tileShape,
     iconPreset: iconPreset ?? this.iconPreset,
     backgroundGradient: backgroundGradient ?? this.backgroundGradient,
-    backgroundStartColor: backgroundStartColor ?? this.backgroundStartColor,
-    backgroundEndColor: backgroundEndColor ?? this.backgroundEndColor,
+    surfaceColor: clearSurfaceColor ? null : (surfaceColor ?? this.surfaceColor),
+    buttonColor: clearButtonColor ? null : (buttonColor ?? this.buttonColor),
+    textColor: clearTextColor ? null : (textColor ?? this.textColor),
+    textSecondaryColor: clearTextSecondaryColor
+        ? null
+        : (textSecondaryColor ?? this.textSecondaryColor),
   );
 
   /// Есть ли пользовательская настройка градиента.

@@ -22,27 +22,33 @@ class MoySkladApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ChangeNotifierProvider<AppStore>.value(
     value: store,
-    child: MaterialApp(
-      title: 'Мой склад',
-      debugShowCheckedModeBanner: false,
-      navigatorKey: AlertController.instance.navigatorKey,
-      theme: AppTheme.fromIndex(
-        store.settings.themeIndex,
-        accentColor: store.settings.accentColor,
-      ),
-      darkTheme: AppTheme.fromIndex(
-        store.settings.themeIndex,
-        accentColor: store.settings.accentColor,
-      ),
-      themeMode: ThemeMode.dark,
-      locale: const Locale('ru'),
-      supportedLocales: const [Locale('ru'), Locale('en')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      home: const AppShell(),
+    child: Consumer<AppStore>(
+      builder: (context, store, _) {
+        final settings = store.settings;
+        final background = AppTheme.backgroundDecoration(settings);
+        return MaterialApp(
+          title: 'Мой склад',
+          debugShowCheckedModeBanner: false,
+          navigatorKey: AlertController.instance.navigatorKey,
+          theme: AppTheme.fromSettings(settings),
+          darkTheme: AppTheme.fromSettings(settings),
+          themeMode: ThemeMode.dark,
+          locale: const Locale('ru'),
+          supportedLocales: const [Locale('ru'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          // Пользовательский фон (однотонный или градиент) рисуется под всем приложением.
+          builder: (context, child) {
+            final content = child ?? const SizedBox.shrink();
+            if (background == null) return content;
+            return DecoratedBox(decoration: background, child: content);
+          },
+          home: const AppShell(),
+        );
+      },
     ),
   );
 }
