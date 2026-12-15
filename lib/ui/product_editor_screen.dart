@@ -474,7 +474,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                       onPressed: () => _addComponent(store),
                       icon: const Icon(Icons.add),
                       label: const Text('Добавить компонент'),
-                    )
+                    ),
                     if (shortages.isNotEmpty) ...[
                       const SizedBox(height: 12),
                       Container(
