@@ -164,7 +164,7 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
                           child: FolderIcon(
                             iconKey: key,
                             colorValue: _colorValue,
-                            settings: context.read<AppStore>(),
+                            settings: context.read<AppStore>().settings,
                             size: 44,
                           ),
                         ),

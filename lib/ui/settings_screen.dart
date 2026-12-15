@@ -10,6 +10,7 @@ import '../services/photo_service.dart';
 import '../services/sound_service.dart';
 import '../theme.dart';
 import '../utils.dart';
+import 'folder_icon.dart';
 import 'glass.dart';
 import 'widgets.dart';
 
@@ -738,7 +739,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             settings.copyWith(shadow3d: value),
                           );
                         },
-                        secondary: const Icon(Icons.drop_shadow_outlined),
+                        secondary: Icon(Icons.shadow),
                         title: const Text('3D-рельеф и тени'),
                         subtitle: const Text(
                           'Многослойные тени, фаски и объём иконок и карточек',
@@ -984,7 +985,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final scheme = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: () async {
-        await store.updateSettings(settings.copyWith(tileShape: index));
+        await store.updateSettings(store.settings.copyWith(tileShape: index));
       },
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -997,10 +998,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               color: selected
                   ? scheme.primary.withValues(alpha: 0.22)
                   : Colors.white.withValues(alpha: 0.06),
-              shadows: selected && settings.fxShadow
+              shadows: selected && store.settings.fxShadow
                   ? Glass.depth(
                       enabled: true,
-                      shadow: scheme.shadowColor,
+                      shadow: Colors.black,
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     )
@@ -1041,23 +1042,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ) {
     final selected = index == current;
     final scheme = Theme.of(context).colorScheme;
-    final names = const [
+    final names = [
       'Optical Glass',
       'Anodized Aluminum',
       'Dark Titanium',
       'Soft Depth 3D',
       'Flat Precision',
     ];
-    final icons = const [
+    final icons = [
       Icons.auto_awesome_outlined,
-      Icons.metal_outlined,
-      Icons.sunroof_outlined,
-      Icons.layers_outlined,
-      Icons.flatware_outlined,
+      Icons.metal,
+      Icons.sunroof,
+      Icons.layers,
+      Icons.flatware,
     ];
     return GestureDetector(
       onTap: () async {
-        await store.updateSettings(settings.copyWith(iconPreset: index));
+        await store.updateSettings(store.settings.copyWith(iconPreset: index));
       },
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1072,10 +1073,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
               color: selected
                   ? scheme.primary.withValues(alpha: 0.22)
                   : Colors.white.withValues(alpha: 0.06),
-              shadows: selected && settings.fxShadow
+              shadows: selected && store.settings.fxShadow
                   ? Glass.depth(
                       enabled: true,
-                      shadow: scheme.shadowColor,
+                      shadow: Colors.black,
                       blurRadius: 10,
                       offset: const Offset(0, 4),
                     )
