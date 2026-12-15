@@ -12,12 +12,15 @@ mkdir -p android/app/src/main/kotlin/com/antigem/moy_sklad
 cp android_custom/MainActivity.kt android/app/src/main/kotlin/com/antigem/moy_sklad/MainActivity.kt
 cp android_custom/DownloadChannel.kt android/app/src/main/kotlin/com/antigem/moy_sklad/DownloadChannel.kt
 
-for f in android/app/build.gradle.kts android/app/build.gradle; do
-  if [ -f "$f" ]; then
-    sed -i 's/flutter\.compileSdkVersion/36/g' "$f"
-    sed -i 's/compileSdkVersion[[:space:]]*=.*/compileSdkVersion = 36/' "$f"
-  fi
-done
+python3 -c "
+import re, os
+p = 'android/app/build.gradle.kts'
+if os.path.exists(p):
+    c = open(p).read()
+    c = re.sub(r'compileSdk\s*=.*', 'compileSdk = 36', c)
+    c = re.sub(r'compileSdkVersion\s*=.*', 'compileSdkVersion = 36', c)
+    open(p, 'w').write(c)
+"
 
 "$FLUTTER" pub get
 "$FLUTTER" analyze lib/ --no-fatal-infos --no-fatal-warnings

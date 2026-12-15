@@ -45,29 +45,18 @@ jobs:
       - name: Fix compileSdk for plugins
         shell: bash
         run: |
-          python3 << 'PYEOF'
+          python3 -c "
 import re, os
 p = 'android/app/build.gradle.kts'
-if not os.path.exists(p):
-    print(f"WARNING: {p} not found")
-    for root, dirs, files in os.walk('android'):
-        for f in files:
-            if 'build.gradle' in f:
-                print(f"  Found: {os.path.join(root, f)}")
+if os.path.exists(p):
+    c = open(p).read()
+    c = re.sub(r'compileSdk\s*=.*', 'compileSdk = 36', c)
+    c = re.sub(r'compileSdkVersion\s*=.*', 'compileSdkVersion = 36', c)
+    open(p, 'w').write(c)
+    print('compileSdk patched')
 else:
-    with open(p) as f: c = f.read()
-    before = c
-    c = re.sub(r'compileSdk\s*=\s*[\w\.]+', 'compileSdk = 36', c)
-    c = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', c)
-    with open(p, 'w') as f: f.write(c)
-    if before != c:
-        print("compileSdk patched")
-    else:
-        print("WARNING: no compileSdk line matched")
-    print("--- content ---")
-    print(c[:2000])
-    print("--- end ---")
-PYEOF
+    print('WARNING: build.gradle.kts not found')
+"
 
       - name: Install dependencies
         run: flutter pub get
