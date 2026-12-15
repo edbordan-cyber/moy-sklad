@@ -148,7 +148,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Widget _themeColorDot(AppThemeKind kind) {
+  Widget _themeColorDot(AppThemeKind kind, int themeIndex) {
     final colors = {
       AppThemeKind.emerald: const Color(0xFF00BFA5),
       AppThemeKind.graphite: const Color(0xFF3B82F6),
@@ -164,9 +164,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         shape: BoxShape.circle,
         border: Border.all(
           color: Colors.white,
-          width: store.settings.themeIndex == AppThemeKind.values.indexOf(kind)
-              ? 3
-              : 0,
+          width: themeIndex == AppThemeKind.values.indexOf(kind) ? 3 : 0,
         ),
       ),
     );
@@ -215,7 +213,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              _themeColorDot(kind),
+                              _themeColorDot(kind, settings.themeIndex),
                               const SizedBox(height: 6),
                               Text(
                                 kind.label,

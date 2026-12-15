@@ -22,7 +22,6 @@ class CatalogScreen extends StatefulWidget {
 class _CatalogScreenState extends State<CatalogScreen> {
   final _search = TextEditingController();
   String? _currentCategoryId; // null = все
-  List<String> _breadcrumbIds = []; // путь от корня к текущей категории
 
   @override
   void dispose() {
@@ -89,7 +88,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
   void _selectCategory(String? catId) {
     setState(() {
       _currentCategoryId = catId;
-      _breadcrumbIds = _breadcrumb(context.read<AppStore>());
     });
   }
 
@@ -98,13 +96,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
     if (cat == null || cat.parentId == null) {
       setState(() {
         _currentCategoryId = null;
-        _breadcrumbIds = [];
       });
       return;
     }
     setState(() {
       _currentCategoryId = cat.parentId;
-      _breadcrumbIds = _breadcrumb(store);
     });
   }
 
