@@ -36,7 +36,7 @@ class ProductComponent {
 
   double get amount => quantity * price;
 
-  ProductComponent copyWith({double? quantity, double? price}) => ProductComponent(
+  ProductComponent copyWith({double? quantity, double? price, String? materialName, String? unit}) => ProductComponent(
         id: id,
         materialId: materialId,
         materialName: materialName,
