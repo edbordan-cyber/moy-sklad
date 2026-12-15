@@ -42,17 +42,14 @@ jobs:
           cp android_custom/MainActivity.kt android/app/src/main/kotlin/com/antigem/moy_sklad/MainActivity.kt
           cp android_custom/DownloadChannel.kt android/app/src/main/kotlin/com/antigem/moy_sklad/DownloadChannel.kt
 
-      - name: Fix compileSdk for plugins
+      - name: Debug build.gradle.kts content
         shell: bash
         run: |
-          for f in android/app/build.gradle.kts android/app/build.gradle; do
-            if [ -f "$f" ]; then
-              sed -i 's/flutter\.compileSdkVersion/36/g' "$f"
-              sed -i 's/compileSdkVersion[[:space:]]*=.*/compileSdkVersion = 36/' "$f"
-              echo "Patched $f"
-              grep -n "compileSdk" "$f" | head -5 || true
-            fi
-          done
+          echo "=== Files ==="
+          ls -la android/app/build.gradle* 2>/dev/null || echo "No build.gradle* files"
+          echo "=== Content ==="
+          cat android/app/build.gradle.kts 2>/dev/null || echo "No build.gradle.kts"
+          cat android/app/build.gradle 2>/dev/null || echo "No build.gradle"
 
       - name: Install dependencies
         run: flutter pub get
