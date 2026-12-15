@@ -31,8 +31,11 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
 
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
+  final _article = TextEditingController();
   final _description = TextEditingController();
-  final _salePrice = TextEditingController();
+  final _regularPrice = TextEditingController();
+  final _wholesalePrice = TextEditingController();
+  final _compatTags = TextEditingController();
   final List<TextEditingController> _quantities = [];
   final Set<String> _newPhotos = {};
   String? _selectedCategoryId;
@@ -48,8 +51,15 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
     _draft =
         original ?? Product.create(name: '', description: '', salePrice: 0);
     _name.text = _draft.name;
+    _article.text = _draft.article;
     _description.text = _draft.description;
-    _salePrice.text = original == null ? '' : fmt(_draft.salePrice);
+    _regularPrice.text = original == null
+        ? ''
+        : fmt(_draft.regularPrice ?? _draft.salePrice);
+    _wholesalePrice.text = _draft.wholesalePrice == null
+        ? ''
+        : fmt(_draft.wholesalePrice!);
+    _compatTags.text = _draft.compatibilityTags;
     _selectedCategoryId = _draft.categoryId ?? widget.initialCategoryId;
     _syncControllers();
   }
@@ -57,8 +67,11 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _article.dispose();
     _description.dispose();
-    _salePrice.dispose();
+    _regularPrice.dispose();
+    _wholesalePrice.dispose();
+    _compatTags.dispose();
     for (final controller in _quantities) {
       controller.dispose();
     }
@@ -201,10 +214,18 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
       );
     }).toList();
 
+    final regular = parseDouble(_regularPrice.text);
+    final wholesale = parseDouble(_wholesalePrice.text);
     final saved = _draft.copyWith(
       name: _name.text,
+      article: _article.text,
       description: _description.text,
-      salePrice: parseDouble(_salePrice.text) ?? 0,
+      salePrice: regular ?? _draft.salePrice,
+      regularPrice: regular,
+      clearRegularPrice: regular == null,
+      wholesalePrice: wholesale,
+      clearWholesalePrice: wholesale == null,
+      compatibilityTags: _compatTags.text,
       photos: _draft.photos,
       components: components,
       categoryId: _selectedCategoryId,
@@ -305,6 +326,88 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
     );
   }
 
+  /// Окно выбора связанных изделий (двигателей или совместимых деталей).
+  Future<void> _selectLinks(AppStore store, {required bool engines}) async {
+    final all = store.products.where((p) => p.id != _draft.id).toList();
+    if (all.isEmpty) {
+      _message('Сначала добавьте другие изделия в каталог');
+      return;
+    }
+    final selected = <String>{
+      ...(engines ? _draft.engineIds : _draft.compatibleProductIds),
+    };
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (ctx, setDlg) => AlertDialog(
+          title: Text(engines ? 'Выберите двигатели' : 'Выберите совместимые детали'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(
+              shrinkWrap: true,
+              children: all.map((p) {
+                return CheckboxListTile(
+                  title: Text(p.name),
+                  subtitle: p.article.isEmpty ? null : Text('Арт. ${p.article}'),
+                  value: selected.contains(p.id),
+                  onChanged: (checked) => setDlg(() {
+                    if (checked == true) {
+                      selected.add(p.id);
+                    } else {
+                      selected.remove(p.id);
+                    }
+                  }),
+                );
+              }).toList(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Выбрать'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _draft = _draft.copyWith(
+        engineIds: engines ? selected.toList() : const [],
+        compatibleProductIds: engines ? const [] : selected.toList(),
+      );
+    });
+  }
+
+  Future<void> _editLinks(AppStore store, {required bool engines}) =>
+      _selectLinks(store, engines: engines);
+
+  Widget _linkTile(
+    AppStore store, {
+    required bool engines,
+  }) {
+    final ids = engines ? _draft.engineIds : _draft.compatibleProductIds;
+    final subtitle = ids.isEmpty
+        ? 'Не выбрано'
+        : ids
+            .map((id) => store.productById(id)?.name ?? 'Изделие')
+            .join(', ');
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(
+        engines ? Icons.engineering_outlined : Icons.build_outlined,
+      ),
+      title: Text(engines ? 'Двигатели' : 'Совместимые детали'),
+      subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: () => _editLinks(store, engines: engines),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -313,7 +416,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
       child: Consumer<AppStore>(
         builder: (context, store, _) {
           final cost = _cost(store);
-          final sale = parseDouble(_salePrice.text) ?? 0;
+          final sale = parseDouble(_regularPrice.text) ?? 0;
           final profit = sale - cost;
           final shortages = _shortages(store);
           final themeKind = AppThemeKind
@@ -345,6 +448,14 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
+                      controller: _article,
+                      decoration: const InputDecoration(
+                        labelText: 'Артикул',
+                        hintText: 'Код детали для поиска',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
                       controller: _description,
                       maxLines: 3,
                       decoration: const InputDecoration(labelText: 'Описание'),
@@ -353,12 +464,44 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                     _categoryPicker(store),
                     const Divider(height: 1),
                     const SizedBox(height: 14),
-                    NumberField(
-                      controller: _salePrice,
-                      label: 'Цена продажи',
-                      suffix: '₽',
-                      onChanged: (_) => setState(() {}),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: NumberField(
+                            controller: _regularPrice,
+                            label: 'Цена обычная',
+                            suffix: '₽',
+                            allowEmpty: true,
+                            onChanged: (_) => setState(() {}),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: NumberField(
+                            controller: _wholesalePrice,
+                            label: 'Цена оптовая',
+                            suffix: '₽',
+                            allowEmpty: true,
+                          ),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _compatTags,
+                      decoration: const InputDecoration(
+                        labelText: 'Теги совместимости',
+                        hintText: 'Например: Audi, Q7, 4M',
+                        helperText: 'Через запятую; при включённом автозаполнении '
+                            'добавляются теги связанных элементов',
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const SectionTitle('Совместимость'),
+                    const SizedBox(height: 4),
+                    _linkTile(store, engines: true),
+                    _linkTile(store, engines: false),
                     const SizedBox(height: 24),
                     const SectionTitle('Фотографии (до 10)'),
                     const SizedBox(height: 10),
@@ -532,7 +675,10 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                               label: 'Себестоимость',
                               value: money(cost),
                             ),
-                            _CalcRow(label: 'Цена продажи', value: money(sale)),
+                            _CalcRow(
+                              label: 'Цена обычная',
+                              value: money(sale),
+                            ),
                             const Divider(),
                             _CalcRow(
                               label: 'Чистая прибыль',

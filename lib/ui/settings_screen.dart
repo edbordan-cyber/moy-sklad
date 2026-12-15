@@ -9,6 +9,7 @@ import '../services/backup_service.dart';
 import '../services/photo_service.dart';
 import '../services/sound_service.dart';
 import '../theme.dart';
+import '../utils.dart';
 import 'widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -20,6 +21,100 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _busy = false;
+
+  final _startHex = TextEditingController();
+  final _endHex = TextEditingController();
+  late Color _previewStart;
+  late Color _previewEnd;
+  late int _previewDirection;
+
+  @override
+  void initState() {
+    super.initState();
+    final settings = context.read<AppStore>().settings;
+    final kind = AppThemeKind
+        .values[settings.themeIndex % AppThemeKind.values.length];
+    final gradient = AppTheme.gradient(
+      kind,
+      direction: settings.gradientDirection,
+      startColor: settings.gradientStartColor,
+      endColor: settings.gradientEndColor,
+    );
+    _previewStart = gradient.colors.first;
+    _previewEnd = gradient.colors.last;
+    _previewDirection = settings.gradientDirection;
+    _startHex.text = hexColor(_previewStart.toInt());
+    _endHex.text = hexColor(_previewEnd.toInt());
+  }
+
+  @override
+  void dispose() {
+    _startHex.dispose();
+    _endHex.dispose();
+    super.dispose();
+  }
+
+  /// Мгновенно обновляет предпросмотр и сохраняет настройку в БД.
+  Future<void> _applyGradient(AppStore store, AppSettings next) async {
+    final kind = AppThemeKind
+        .values[next.themeIndex % AppThemeKind.values.length];
+    final gradient = AppTheme.gradient(
+      kind,
+      direction: next.gradientDirection,
+      startColor: next.gradientStartColor,
+      endColor: next.gradientEndColor,
+    );
+    if (!mounted) return;
+    setState(() {
+      _previewStart = gradient.colors.first;
+      _previewEnd = gradient.colors.last;
+      _previewDirection = next.gradientDirection;
+      _startHex.text = hexColor(_previewStart.toInt());
+      _endHex.text = hexColor(_previewEnd.toInt());
+    });
+    await store.updateSettings(next);
+  }
+
+  Widget _hexColorEditor(
+    String label,
+    TextEditingController controller,
+    ValueChanged<String> onChanged,
+  ) {
+    return TextFormField(
+      controller: controller,
+      onChanged: onChanged,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: '#00BFA5',
+        helperText: 'HEX-код или выберите цвет ниже',
+        prefixIcon: const Icon(Icons.colorize_outlined),
+      ),
+    );
+  }
+
+  Widget _paletteRow(void Function(int argb) onPick) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: kAccentPalette.map((argb) {
+        return GestureDetector(
+          onTap: () => onPick(argb),
+          child: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: Color(argb),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: Colors.white30,
+                width: 1,
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
 
   Future<void> _pickSound(AppStore store) async {
     try {
@@ -397,6 +492,142 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         );
                       },
                     ),
+                    const Divider(height: 1),
+                    const ListTile(
+                      leading: Icon(Icons.blur_on),
+                      title: Text('Свой градиент'),
+                      subtitle: Text(
+                        'Направление, цвет Точки А и Точки Б с мгновенным предпросмотром',
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SegmentedButton<int>(
+                            segments: const [
+                              ButtonSegment(
+                                value: 0,
+                                label: Text('Сверху вниз'),
+                                icon: Icon(Icons.arrow_downward, size: 16),
+                              ),
+                              ButtonSegment(
+                                value: 1,
+                                label: Text('Слева направо'),
+                                icon: Icon(Icons.arrow_forward, size: 16),
+                              ),
+                              ButtonSegment(
+                                value: 2,
+                                label: Text('По диагонали'),
+                                icon: Icon(Icons.south_east, size: 16),
+                              ),
+                            ],
+                            selected: {settings.gradientDirection},
+                            onSelectionChanged: (values) async {
+                              if (values.isEmpty) return;
+                              await _applyGradient(
+                                store,
+                                settings.copyWith(
+                                  gradientDirection: values.first,
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          Container(
+                            height: 76,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              gradient: LinearGradient(
+                                begin: AppTheme
+                                    .gradientAlignment(_previewDirection)
+                                    .$1,
+                                end: AppTheme
+                                    .gradientAlignment(_previewDirection)
+                                    .$2,
+                                colors: [_previewStart, _previewEnd],
+                              ),
+                              border: Border.all(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .outline
+                                    .withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: const Center(
+                              child: Text(
+                                'Предпросмотр градиента',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black54,
+                                      blurRadius: 4,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          _hexColorEditor(
+                            'Точка А — начальный цвет',
+                            _startHex,
+                            (value) async {
+                              final parsed = parseHexColor(value);
+                              if (parsed == null) return;
+                              await _applyGradient(
+                                store,
+                                settings.copyWith(gradientStartColor: parsed),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          _paletteRow((argb) async {
+                            await _applyGradient(
+                              store,
+                              settings.copyWith(gradientStartColor: argb),
+                            );
+                          }),
+                          const SizedBox(height: 16),
+                          _hexColorEditor(
+                            'Точка Б — конечный цвет',
+                            _endHex,
+                            (value) async {
+                              final parsed = parseHexColor(value);
+                              if (parsed == null) return;
+                              await _applyGradient(
+                                store,
+                                settings.copyWith(gradientEndColor: parsed),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          _paletteRow((argb) async {
+                            await _applyGradient(
+                              store,
+                              settings.copyWith(gradientEndColor: argb),
+                            );
+                          }),
+                          const SizedBox(height: 8),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () async {
+                                await _applyGradient(
+                                  store,
+                                  settings.copyWith(clearGradientColors: true),
+                                );
+                              },
+                              icon: const Icon(Icons.restore),
+                              label: const Text('Сбросить на цвет темы'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                       child: Text(
@@ -407,6 +638,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
                         ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              const SectionTitle('Совместимость'),
+              const SizedBox(height: 10),
+              Card(
+                color: AppThemeCard.color(currentTheme),
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      value: settings.autoFillCompatibility,
+                      onChanged: (value) async {
+                        await store.updateSettings(
+                          settings.copyWith(
+                            autoFillCompatibility: value,
+                          ),
+                        );
+                      },
+                      secondary: const Icon(Icons.lightbulb_outline),
+                      title: const Text('Автозаполнение совместимости'),
+                      subtitle: const Text(
+                        'При привязке компонента или двигателя деталь копирует их теги совместимости',
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    const ListTile(
+                      leading: Icon(Icons.info_outline),
+                      title: Text('Как работает поиск по артикулу'),
+                      subtitle: Text(
+                        'Укажите код детали в поле „Артикул“ под названием при создании или редактировании изделия — после этого деталь можно мгновенно найти, введя её артикул в общую строку поиска',
                       ),
                     ),
                   ],

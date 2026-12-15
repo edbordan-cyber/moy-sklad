@@ -92,6 +92,7 @@ class NumberField extends StatelessWidget {
   final String? helperText;
   final bool autofocus;
   final bool allowNegative;
+  final bool allowEmpty;
   final ValueChanged<String>? onChanged;
 
   const NumberField({
@@ -102,6 +103,7 @@ class NumberField extends StatelessWidget {
     this.helperText,
     this.autofocus = false,
     this.allowNegative = false,
+    this.allowEmpty = false,
     this.onChanged,
   });
 
@@ -125,6 +127,7 @@ class NumberField extends StatelessWidget {
       helperText: helperText,
     ),
     validator: (value) {
+      if (allowEmpty && (value ?? '').trim().isEmpty) return null;
       final number = parseDouble(value ?? '');
       if (number == null) return 'Введите число';
       if (!allowNegative && number < 0)

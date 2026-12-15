@@ -96,8 +96,9 @@ class _BottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final settings = context.watch<AppStore>().settings;
     final themeKind = AppThemeKind.values[
-        context.watch<AppStore>().settings.themeIndex % AppThemeKind.values.length];
+        settings.themeIndex % AppThemeKind.values.length];
     return ClipRect(
       child: BackdropFilter(
         filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
@@ -105,12 +106,14 @@ class _BottomNavBar extends StatelessWidget {
           height: kBottomNavigationBarHeight + 8,
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: AppTheme.gradient(themeKind)
-                  .colors
-                  .map((c) => c.withValues(alpha: 0.72))
-                  .toList(),
+              begin: AppTheme.gradientAlignment(settings.gradientDirection).$1,
+              end: AppTheme.gradientAlignment(settings.gradientDirection).$2,
+              colors: AppTheme.gradient(
+                themeKind,
+                direction: settings.gradientDirection,
+                startColor: settings.gradientStartColor,
+                endColor: settings.gradientEndColor,
+              ).colors.map((c) => c.withValues(alpha: 0.72)).toList(),
             ),
             border: Border(
               top: BorderSide(
