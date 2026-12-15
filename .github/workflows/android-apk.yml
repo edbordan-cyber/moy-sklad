@@ -45,7 +45,7 @@ jobs:
       - name: Fix compileSdk for plugins
         shell: bash
         run: |
-          python3 -c "
+          python3 << 'PYEOF'
 import re
 p = 'android/app/build.gradle.kts'
 with open(p) as f: c = f.read()
@@ -53,7 +53,7 @@ c = re.sub(r'compileSdk\s*=\s*[\w\.]+', 'compileSdk = 36', c)
 c = re.sub(r'compileSdkVersion\s*=\s*\d+', 'compileSdkVersion = 36', c)
 with open(p, 'w') as f: f.write(c)
 print('compileSdk patched')
-"
+PYEOF
           grep -n "compileSdk" android/app/build.gradle.kts | head -5 || true
 
       - name: Install dependencies
