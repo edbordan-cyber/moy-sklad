@@ -42,6 +42,13 @@ jobs:
           cp android_custom/MainActivity.kt android/app/src/main/kotlin/com/antigem/moy_sklad/MainActivity.kt
           cp android_custom/DownloadChannel.kt android/app/src/main/kotlin/com/antigem/moy_sklad/DownloadChannel.kt
 
+      - name: Fix compileSdk for plugins
+        shell: bash
+        run: |
+          sed -i 's/compileSdk flutter.compileSdkVersion/compileSdk 35/' android/app/build.gradle
+          sed -i 's/compileSdkVersion .*/compileSdkVersion 35/' android/app/build.gradle
+          grep -n "compileSdk" android/app/build.gradle | head -5
+
       - name: Install dependencies
         run: flutter pub get
 
