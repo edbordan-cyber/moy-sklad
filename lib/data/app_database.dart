@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -59,6 +59,7 @@ class AppDatabase {
         await _applyV5Columns(db);
         await _applyV6Defaults();
         await _applyV7Columns(db);
+        await _applyV8Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -102,6 +103,10 @@ class AppDatabase {
         // Миграция на версию 7: привязка папок к авто и множественные папки для изделий.
         if (oldVersion < 7) {
           await _applyV7Columns(db);
+        }
+        // Миграция на версию 8: ручная сортировка папок каталога.
+        if (oldVersion < 8) {
+          await _applyV8Columns(db);
         }
       },
     );
@@ -338,7 +343,7 @@ class AppDatabase {
   Future<List<ProductCategory>> getProductCategories() async {
     final rows = await (await database).query(
       'product_categories',
-      orderBy: 'level ASC, name COLLATE NOCASE ASC',
+      orderBy: "level ASC, sort_order ASC, name COLLATE NOCASE ASC",
     );
     return rows.map(ProductCategory.fromMap).toList(growable: false);
   }
@@ -349,7 +354,7 @@ class AppDatabase {
       'product_categories',
       where: 'level = ?',
       whereArgs: [level],
-      orderBy: 'name COLLATE NOCASE ASC',
+      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC',
     );
     return rows.map(ProductCategory.fromMap).toList(growable: false);
   }
@@ -360,7 +365,7 @@ class AppDatabase {
       'product_categories',
       where: 'parent_id = ?',
       whereArgs: [parentId],
-      orderBy: 'name COLLATE NOCASE ASC',
+      orderBy: 'sort_order ASC, name COLLATE NOCASE ASC',
     );
     return rows.map(ProductCategory.fromMap).toList(growable: false);
   }
@@ -414,6 +419,31 @@ class AppDatabase {
         where: 'category_id = ?',
         whereArgs: [subId],
       );
+      await db.delete(
+        'product_category_links',
+        where: 'category_id = ?',
+        whereArgs: [subId],
+      );
+      // Чистим CSV compat_category_ids у продуктов.
+      final rows = await db.query(
+        'products',
+        columns: ['id', 'compat_category_ids'],
+        where: "compat_category_ids LIKE ?",
+        whereArgs: ['%$subId%'],
+      );
+      for (final row in rows) {
+        final raw = (row['compat_category_ids'] as String?) ?? '';
+        final ids = raw
+            .split(',')
+            .where((s) => s.isNotEmpty && s != subId)
+            .toList();
+        await db.update(
+          'products',
+          {'compat_category_ids': ids.join(',')},
+          where: 'id = ?',
+          whereArgs: [row['id']],
+        );
+      }
     }
     await db.delete('product_categories', where: 'id = ?', whereArgs: [id]);
   }
@@ -923,8 +953,9 @@ class AppDatabase {
       buttonColor: values['button_color'] == null
           ? null
           : int.tryParse(values['button_color']!),
-      textColor:
-          values['text_color'] == null ? null : int.tryParse(values['text_color']!),
+      textColor: values['text_color'] == null
+          ? null
+          : int.tryParse(values['text_color']!),
       textSecondaryColor: values['text_secondary_color'] == null
           ? null
           : int.tryParse(values['text_secondary_color']!),
@@ -1049,7 +1080,10 @@ class AppDatabase {
     if (settings.textSecondaryColor == null) {
       await remove('text_secondary_color');
     } else {
-      await set('text_secondary_color', settings.textSecondaryColor!.toString());
+      await set(
+        'text_secondary_color',
+        settings.textSecondaryColor!.toString(),
+      );
     }
   }
 
@@ -1106,6 +1140,38 @@ class AppDatabase {
     ('product_categories', 'model', 'TEXT'),
     ('products', 'compat_category_ids', "TEXT NOT NULL DEFAULT ''"),
   ];
+
+  static const List<(String, String, String)> _v8Columns = [
+    ('product_categories', 'sort_order', 'INTEGER NOT NULL DEFAULT 0'),
+  ];
+
+  /// Мягкая миграция v8: ручная сортировка папок каталога.
+  Future<void> _applyV8Columns(Database db) async {
+    for (final (table, column, definition) in _v8Columns) {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      if (info.any((row) => row['name'] == column)) continue;
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+    // Бэкофилл: стабильный порядок по имени внутри каждого родителя.
+    final rows = await db.query(
+      'product_categories',
+      columns: ['id', 'parent_id', 'name'],
+      orderBy:
+          "COALESCE(parent_id,'') ASC, name COLLATE NOCASE ASC, created_at ASC",
+    );
+    final counters = <String, int>{};
+    for (final row in rows) {
+      final parent = (row['parent_id'] as String?) ?? '__root__';
+      final i = counters[parent] ?? 0;
+      counters[parent] = i + 1;
+      await db.update(
+        'product_categories',
+        {'sort_order': i},
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+    }
+  }
 
   /// Мягкая миграция v7: привязка папок к авто и множественные папки для изделий.
   /// - Добавляет make/model в product_categories.

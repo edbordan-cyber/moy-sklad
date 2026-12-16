@@ -85,9 +85,58 @@ class AppStore extends ChangeNotifier {
 
   /// Дочерние папки указанной папки (null — корневые). Любая глубина вложенности.
   List<ProductCategory> productSubcategories(String? parentId) {
-    return productCategories
+    final list = productCategories
         .where((c) => c.parentId == parentId)
-        .toList(growable: false);
+        .toList();
+    list.sort((a, b) {
+      final byOrder = a.sortOrder.compareTo(b.sortOrder);
+      if (byOrder != 0) return byOrder;
+      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    });
+    return List.unmodifiable(list);
+  }
+
+  /// Переместить папку вверх/вниз среди соседей того же уровня.
+  Future<void> moveProductCategory(String id, int delta) async {
+    final cat = productCategoryById(id);
+    if (cat == null) return;
+    final siblings = productSubcategories(cat.parentId);
+    final index = siblings.indexWhere((c) => c.id == id);
+    final target = index + delta;
+    if (index < 0 || target < 0 || target >= siblings.length) return;
+    final reordered = List<ProductCategory>.from(siblings);
+    final item = reordered.removeAt(index);
+    reordered.insert(target, item);
+    for (var i = 0; i < reordered.length; i++) {
+      final c = reordered[i];
+      if (c.sortOrder != i) {
+        await _db.updateProductCategory(c.copyWith(sortOrder: i));
+      }
+    }
+    await reload();
+  }
+
+  /// Сохранить порядок папок после drag-and-drop в пределах одного родителя.
+  Future<void> reorderProductCategories(
+    String? parentId,
+    int oldIndex,
+    int newIndex,
+  ) async {
+    final siblings = productSubcategories(parentId).toList();
+    if (oldIndex < 0 || oldIndex >= siblings.length) return;
+    if (newIndex < 0 || newIndex > siblings.length) return;
+    var target = newIndex;
+    if (oldIndex < target) target -= 1;
+    if (oldIndex == target) return;
+    final item = siblings.removeAt(oldIndex);
+    siblings.insert(target, item);
+    for (var i = 0; i < siblings.length; i++) {
+      final c = siblings[i];
+      if (c.sortOrder != i) {
+        await _db.updateProductCategory(c.copyWith(sortOrder: i));
+      }
+    }
+    await reload();
   }
 
   /// Глубина папки (0 — корневая), вычисляется по цепочке родителей.
@@ -135,14 +184,28 @@ class AppStore extends ChangeNotifier {
     return result;
   }
 
-  /// Количество изделий непосредственно в папке.
-  int productsInCategory(String categoryId) =>
-      products.where((p) => p.categoryId == categoryId).length;
+  bool _productInCategory(Product p, String categoryId) {
+    return p.categoryId == categoryId ||
+        p.compatibleCategoryIds.contains(categoryId);
+  }
 
-  /// Количество изделий во всём поддереве папки (включая вложенные).
+  /// Количество изделий непосредственно в папке (включая совместимость).
+  int productsInCategory(String categoryId) =>
+      products.where((p) => _productInCategory(p, categoryId)).length;
+
+  /// Количество изделий во всём поддереве папки (включая вложенные и совместимость).
   int productsInSubtree(String categoryId) {
     final ids = productCategoryDescendantIds(categoryId)..add(categoryId);
-    return products.where((p) => ids.contains(p.categoryId)).length;
+    return products.where((p) {
+      if (p.categoryId != null && ids.contains(p.categoryId)) return true;
+      return p.compatibleCategoryIds.any(ids.contains);
+    }).length;
+  }
+
+  List<Product> productsInCategoryList(String categoryId) {
+    return products
+        .where((p) => _productInCategory(p, categoryId))
+        .toList(growable: false);
   }
 
   /// Папки в порядке обхода дерева (для диалогов выбора родителя).

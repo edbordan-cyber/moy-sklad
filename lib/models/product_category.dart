@@ -27,6 +27,9 @@ class ProductCategory {
   /// Модель автомобиля, к которой привязана папка (опционально).
   final String? model;
 
+  /// Порядок сортировки внутри одного уровня (меньше = выше).
+  final int sortOrder;
+
   const ProductCategory({
     required this.id,
     required this.name,
@@ -37,6 +40,7 @@ class ProductCategory {
     this.colorValue,
     this.make,
     this.model,
+    this.sortOrder = 0,
   });
 
   factory ProductCategory.create({
@@ -47,6 +51,7 @@ class ProductCategory {
     int? colorValue,
     String? make,
     String? model,
+    int sortOrder = 0,
   }) {
     return ProductCategory(
       id: newId(),
@@ -58,6 +63,7 @@ class ProductCategory {
       colorValue: colorValue,
       make: make,
       model: model,
+      sortOrder: sortOrder,
     );
   }
 
@@ -69,6 +75,7 @@ class ProductCategory {
     int? colorValue,
     String? make,
     String? model,
+    int? sortOrder,
     bool clearColor = false,
     bool clearParent = false,
     bool clearCar = false,
@@ -82,6 +89,7 @@ class ProductCategory {
     colorValue: clearColor ? null : (colorValue ?? this.colorValue),
     make: clearCar ? null : (make ?? this.make),
     model: clearCar ? null : (model ?? this.model),
+    sortOrder: sortOrder ?? this.sortOrder,
   );
 
   Map<String, Object?> toMap() => {
@@ -94,6 +102,7 @@ class ProductCategory {
     'color': colorValue,
     'make': make,
     'model': model,
+    'sort_order': sortOrder,
   };
 
   factory ProductCategory.fromMap(Map<String, Object?> m) => ProductCategory(
@@ -108,5 +117,6 @@ class ProductCategory {
     colorValue: (m['color'] as num?)?.toInt(),
     make: m['make'] as String?,
     model: m['model'] as String?,
+    sortOrder: (m['sort_order'] as num?)?.toInt() ?? 0,
   );
 }

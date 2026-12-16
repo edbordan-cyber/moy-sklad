@@ -227,8 +227,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
       clearRegularPrice: regular == null,
       wholesalePrice: wholesale,
       clearWholesalePrice: wholesale == null,
-      // Скрытые старые данные совместимости сохраняем как есть (без UI).
-      compatibilityTags: _draft.compatibilityTags,
+      compatibilityTags: _compatTags.join(', '),
       minStock: parseDouble(_minStock.text) ?? 0,
       photos: _draft.photos,
       components: components,
@@ -251,6 +250,96 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
   void _message(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _addCompatibility(AppStore store) async {
+    final tagController = TextEditingController();
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Добавить совместимость'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: tagController,
+                    decoration: const InputDecoration(
+                      labelText: 'Произвольный тег / модель',
+                      hintText: 'Например: VW Passat B6',
+                    ),
+                    onSubmitted: (v) {
+                      final t = v.trim();
+                      if (t.isNotEmpty) Navigator.pop(dialogContext, 'tag:$t');
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () {
+                        final t = tagController.text.trim();
+                        if (t.isNotEmpty)
+                          Navigator.pop(dialogContext, 'tag:$t');
+                      },
+                      icon: const Icon(Icons.add),
+                      label: const Text('Добавить тег'),
+                    ),
+                  ),
+                  const Divider(),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Папки каталога:',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 6),
+                  ...store.productCategoriesTreeOrder().map((c) {
+                    final selected = _compatibleCategoryIds.contains(c.id);
+                    return ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        selected ? Icons.check_circle : Icons.folder_outlined,
+                        color: selected ? Colors.greenAccent : null,
+                        size: 20,
+                      ),
+                      title: Text(
+                        '${'  ' * store.productCategoryDepth(c)}${c.name}',
+                      ),
+                      onTap: () => Navigator.pop(dialogContext, 'cat:${c.id}'),
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Закрыть'),
+            ),
+          ],
+        );
+      },
+    );
+    tagController.dispose();
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (picked.startsWith('cat:')) {
+        final id = picked.substring(4);
+        if (id.isNotEmpty) _compatibleCategoryIds.add(id);
+      } else if (picked.startsWith('tag:')) {
+        final t = picked.substring(4).trim();
+        if (t.isNotEmpty &&
+            !_compatTags.any((e) => e.toLowerCase() == t.toLowerCase())) {
+          _compatTags.add(t);
+        }
+      }
+    });
   }
 
   Future<void> _onPop(bool didPop, Object? result) async {
@@ -387,42 +476,64 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                     _categoryPicker(store),
                     const Divider(height: 1),
                     const SizedBox(height: 14),
-                    const SectionTitle('Совместимость с папками каталога'),
-                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Expanded(child: SectionTitle('Совместимость')),
+                        TextButton.icon(
+                          onPressed: () => _addCompatibility(store),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('Добавить папку / модель'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
                     Text(
-                      'Изделие будет отображаться в выбранных папках, '
-                      'но останется одной карточкой с общим остатком.',
+                      'Изделие будет отображаться в выбранных папках как одна карточка (общий остаток, артикул и цены). Можно добавить и произвольный текстовый тег.',
                       style: TextStyle(
                         fontSize: 12,
                         color: Theme.of(context).colorScheme.onSurface
                             .withValues(alpha: 0.6),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: store.productCategories.map((cat) {
-                        final selected = _compatibleCategoryIds.contains(
-                          cat.id,
-                        );
-                        return FilterChip(
-                          label: Text(
-                            '${'  ' * store.productCategoryDepth(cat)}${cat.name}',
-                          ),
-                          selected: selected,
-                          onSelected: (v) {
-                            setState(() {
-                              if (v) {
-                                _compatibleCategoryIds.add(cat.id);
-                              } else {
-                                _compatibleCategoryIds.remove(cat.id);
-                              }
-                            });
-                          },
-                        );
-                      }).toList(),
-                    ),
+                    const SizedBox(height: 10),
+                    if (_compatibleCategoryIds.isEmpty && _compatTags.isEmpty)
+                      Text(
+                        'Не выбрано. Нажмите «Добавить папку / модель».',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Theme.of(context).colorScheme.onSurface
+                              .withValues(alpha: 0.55),
+                        ),
+                      )
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ..._compatibleCategoryIds.map((id) {
+                            final name =
+                                store.productCategoryById(id)?.name ?? 'Папка';
+                            return InputChip(
+                              avatar: const Icon(
+                                Icons.folder_outlined,
+                                size: 18,
+                              ),
+                              label: Text(name),
+                              onDeleted: () => setState(
+                                () => _compatibleCategoryIds.remove(id),
+                              ),
+                            );
+                          }),
+                          ..._compatTags.map((tag) {
+                            return InputChip(
+                              avatar: const Icon(Icons.sell_outlined, size: 18),
+                              label: Text(tag),
+                              onDeleted: () =>
+                                  setState(() => _compatTags.remove(tag)),
+                            );
+                          }),
+                        ],
+                      ),
                     const SizedBox(height: 14),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,

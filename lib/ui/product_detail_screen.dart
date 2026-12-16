@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
 import '../models/product.dart';
+import '../models/product_category.dart';
 import '../services/alert_controller.dart';
 import '../utils.dart';
 import 'photo_carousel.dart';
@@ -240,6 +241,52 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 ),
               ],
               const SizedBox(height: 20),
+              const SectionTitle('Совместимость'),
+              const SizedBox(height: 10),
+              Builder(
+                builder: (context) {
+                  final compatCats = product.compatibleCategoryIds
+                      .map((id) => store.productCategoryById(id))
+                      .whereType<ProductCategory>()
+                      .toList();
+                  final tags = parseTags(product.compatibilityTags);
+                  if (compatCats.isEmpty && tags.isEmpty) {
+                    return const Text(
+                      'Не указано',
+                      style: TextStyle(color: Colors.white60),
+                    );
+                  }
+                  return Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ...compatCats.map(
+                        (cat) => ActionChip(
+                          avatar: const Icon(Icons.folder_outlined, size: 18),
+                          label: Text(cat.name),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => _CompatibilityFolderScreen(
+                                  categoryId: cat.id,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      ...tags.map(
+                        (tag) => Chip(
+                          avatar: const Icon(Icons.sell_outlined, size: 18),
+                          label: Text(tag),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 20),
               const SectionTitle('Финансы'),
               const SizedBox(height: 10),
               Card(
@@ -372,4 +419,57 @@ class _MoneyRow extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Открывает папку каталога из карточки совместимости (только просмотр содержимого).
+class _CompatibilityFolderScreen extends StatelessWidget {
+  final String categoryId;
+  const _CompatibilityFolderScreen({required this.categoryId});
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<AppStore>(
+      builder: (context, store, _) {
+        final cat = store.productCategoryById(categoryId);
+        final products = store.productsInCategoryList(categoryId);
+        return Scaffold(
+          appBar: AppBar(title: Text(cat?.name ?? 'Папка')),
+          body: products.isEmpty
+              ? const EmptyState(
+                  icon: Icons.folder_open_outlined,
+                  title: 'В папке пока нет изделий',
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+                  itemCount: products.length,
+                  itemBuilder: (context, i) {
+                    final p = products[i];
+                    return Card(
+                      margin: const EdgeInsets.symmetric(vertical: 6),
+                      child: ListTile(
+                        title: Text(p.name),
+                        subtitle: Text(
+                          [
+                            if (p.article.isNotEmpty) 'Арт. ${p.article}',
+                            'Остаток ${fmt(p.stock)} шт',
+                          ].join(' • '),
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  ProductDetailScreen(productId: p.id),
+                            ),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+        );
+      },
+    );
+  }
 }

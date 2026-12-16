@@ -359,8 +359,14 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     final query = _finishedSearch.text.trim().toLowerCase().replaceAll('#', '');
     final items = store.products.where((p) {
       if (query.isEmpty) return true;
+      final compatCatNames = p.compatibleCategoryIds
+          .map((id) => store.productCategoryById(id)?.name ?? '')
+          .join(' ')
+          .toLowerCase();
       return p.name.toLowerCase().contains(query) ||
-          p.article.toLowerCase().contains(query);
+          p.article.toLowerCase().contains(query) ||
+          p.compatibilityTags.toLowerCase().contains(query) ||
+          compatCatNames.contains(query);
     }).toList();
 
     return Column(
@@ -553,26 +559,57 @@ class _FinishedCard extends StatelessWidget {
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: onMinus,
-                      icon: const Icon(Icons.remove),
+                      icon: const Icon(Icons.remove_rounded, size: 18),
                       label: const Text('Списать'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.redAccent,
-                        side: const BorderSide(color: Colors.redAccent),
+                        iconColor: Colors.redAccent,
+                        side: const BorderSide(
+                          color: Colors.redAccent,
+                          width: 1,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        alignment: Alignment.center,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: onPlus,
-                      icon: const Icon(Icons.add),
+                      icon: const Icon(Icons.add_rounded, size: 18),
                       label: const Text('Пополнить'),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.greenAccent,
-                        side: const BorderSide(color: Colors.greenAccent),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        minimumSize: const Size(0, 32),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        iconColor: Colors.greenAccent,
+                        side: const BorderSide(
+                          color: Colors.greenAccent,
+                          width: 1,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        alignment: Alignment.center,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
@@ -810,24 +847,54 @@ class _MaterialCard extends StatelessWidget {
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: onMinus,
-                    icon: const Icon(Icons.remove),
+                    icon: const Icon(Icons.remove_rounded, size: 18),
                     label: const Text('Списать'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.redAccent,
-                      side: const BorderSide(color: Colors.redAccent),
+                      iconColor: Colors.redAccent,
+                      side: const BorderSide(color: Colors.redAccent, width: 1),
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      alignment: Alignment.center,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(
                   child: OutlinedButton.icon(
                     onPressed: onPlus,
-                    icon: const Icon(Icons.add),
+                    icon: const Icon(Icons.add_rounded, size: 18),
                     label: const Text('Пополнить'),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.greenAccent,
                       iconColor: Colors.greenAccent,
-                      side: const BorderSide(color: Colors.greenAccent),
+                      side: const BorderSide(
+                        color: Colors.greenAccent,
+                        width: 1,
+                      ),
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      alignment: Alignment.center,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      textStyle: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),

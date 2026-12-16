@@ -265,7 +265,12 @@ class CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
-  Widget _folderTile(AppStore store, ProductCategory cat) {
+  Widget _folderTile(
+    AppStore store,
+    ProductCategory cat, {
+    bool showDragHandle = false,
+    int? dragIndex,
+  }) {
     final themeKind = AppThemeKind
         .values[store.settings.themeIndex % AppThemeKind.values.length];
     final subCount = store.productSubcategories(cat.id).length;
@@ -304,6 +309,18 @@ class CatalogScreenState extends State<CatalogScreen> {
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
+              if (showDragHandle && dragIndex != null)
+                ReorderableDragStartListener(
+                  index: dragIndex,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Icon(
+                      Icons.drag_handle_rounded,
+                      color: Colors.white.withValues(alpha: 0.8),
+                      size: 22,
+                    ),
+                  ),
+                ),
               FolderIcon(
                 iconKey: cat.icon,
                 colorValue: cat.colorValue,
@@ -338,7 +355,15 @@ class CatalogScreenState extends State<CatalogScreen> {
                 ),
               ),
               PopupMenuButton<String>(
+                tooltip: 'Действия',
                 icon: const Icon(Icons.more_horiz, color: Colors.white70),
+                color: Theme.of(context).colorScheme.surface
+                    .withValues(alpha: 0.96),
+                elevation: 10,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+                ),
                 onSelected: (value) async {
                   switch (value) {
                     case 'open':
@@ -349,18 +374,73 @@ class CatalogScreenState extends State<CatalogScreen> {
                         store,
                         category: cat,
                       );
+                    case 'up':
+                      await store.moveProductCategory(cat.id, -1);
+                    case 'down':
+                      await store.moveProductCategory(cat.id, 1);
                     case 'move':
                       await _moveFolder(store, cat);
                     case 'delete':
                       await _deleteFolder(store, cat);
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'open', child: Text('Открыть')),
-                  PopupMenuItem(value: 'edit', child: Text('Редактировать')),
-                  PopupMenuItem(value: 'move', child: Text('Переместить')),
-                  PopupMenuItem(value: 'delete', child: Text('Удалить')),
-                ],
+                itemBuilder: (menuContext) {
+                  final c = Theme.of(menuContext).colorScheme;
+                  Widget row(IconData icon, String text, {Color? color}) => Row(
+                    children: [
+                      Icon(icon, size: 20, color: color ?? c.onSurface),
+                      const SizedBox(width: 12),
+                      Text(
+                        text,
+                        style: TextStyle(
+                          color: color ?? c.onSurface,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  );
+                  return [
+                    PopupMenuItem(
+                      value: 'open',
+                      child: row(Icons.folder_open_rounded, 'Открыть'),
+                    ),
+                    PopupMenuItem(
+                      value: 'edit',
+                      child: row(Icons.edit_outlined, 'Редактировать'),
+                    ),
+                    const PopupMenuDivider(height: 8),
+                    PopupMenuItem(
+                      value: 'up',
+                      child: row(
+                        Icons.arrow_upward_rounded,
+                        'Переместить вверх',
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'down',
+                      child: row(
+                        Icons.arrow_downward_rounded,
+                        'Переместить вниз',
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'move',
+                      child: row(
+                        Icons.drive_file_move_outlined,
+                        'Переместить в...',
+                      ),
+                    ),
+                    const PopupMenuDivider(height: 8),
+                    PopupMenuItem(
+                      value: 'delete',
+                      child: row(
+                        Icons.delete_outline_rounded,
+                        'Удалить',
+                        color: Colors.redAccent,
+                      ),
+                    ),
+                  ];
+                },
               ),
               const Icon(Icons.chevron_right, color: Colors.white54),
             ],
@@ -387,10 +467,16 @@ class CatalogScreenState extends State<CatalogScreen> {
                 .productCategoryPath(store.productCategoryById(p.categoryId!)!)
                 .map((e) => e.name)
                 .join(' ');
+      final compatCatNames = p.compatibleCategoryIds
+          .map((id) => store.productCategoryById(id)?.name ?? '')
+          .join(' ');
+      final compatTagText = p.compatibilityTags.toLowerCase();
       return p.name.toLowerCase().contains(q) ||
           p.article.toLowerCase().contains(q) ||
           p.description.toLowerCase().contains(q) ||
-          pathNames.toLowerCase().contains(q);
+          pathNames.toLowerCase().contains(q) ||
+          compatCatNames.toLowerCase().contains(q) ||
+          compatTagText.contains(q);
     }).toList();
 
     if (matchedFolders.isEmpty && matchedProducts.isEmpty) {
@@ -484,9 +570,9 @@ class CatalogScreenState extends State<CatalogScreen> {
           }
 
           final folders = store.productSubcategories(_currentCategoryId);
-          final productsAtLevel = store.products
-              .where((p) => p.categoryId == _currentCategoryId)
-              .toList();
+          final productsAtLevel = _currentCategoryId == null
+              ? store.products.where((p) => p.categoryId == null).toList()
+              : store.productsInCategoryList(_currentCategoryId!);
           final current = _current(store);
 
           return Column(
@@ -544,23 +630,59 @@ class CatalogScreenState extends State<CatalogScreen> {
                               : 'Добавить подпапку',
                           onAction: () => _addFolderHere(store),
                         )
-                      : ListView(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-                          children: [
-                            ...folders.map((c) => _folderTile(store, c)),
-                            ...productsAtLevel.map(
-                              (p) => store.settings.catalogViewMode == 1
-                                  ? _ProductRow(
-                                      product: p,
-                                      store: store,
-                                      onTap: () => _openDetail(p),
-                                    )
-                                  : _ProductCard(
-                                      product: p,
-                                      shortages: findShortages(p, store).length,
-                                      onTap: () => _openDetail(p),
-                                      onEdit: () => _openEditor(store, p),
+                      : CustomScrollView(
+                          slivers: [
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                              sliver: SliverReorderableList(
+                                itemCount: folders.length,
+                                onReorder: (oldIndex, newIndex) {
+                                  store.reorderProductCategories(
+                                    _currentCategoryId,
+                                    oldIndex,
+                                    newIndex,
+                                  );
+                                },
+                                itemBuilder: (context, index) {
+                                  final c = folders[index];
+                                  return Padding(
+                                    key: ValueKey('folder_${c.id}'),
+                                    padding: EdgeInsets.zero,
+                                    child: _folderTile(
+                                      store,
+                                      c,
+                                      showDragHandle: true,
+                                      dragIndex: index,
                                     ),
+                                  );
+                                },
+                              ),
+                            ),
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 96),
+                              sliver: SliverList(
+                                delegate: SliverChildBuilderDelegate((
+                                  context,
+                                  index,
+                                ) {
+                                  final p = productsAtLevel[index];
+                                  return store.settings.catalogViewMode == 1
+                                      ? _ProductRow(
+                                          product: p,
+                                          store: store,
+                                          onTap: () => _openDetail(p),
+                                        )
+                                      : _ProductCard(
+                                          product: p,
+                                          shortages: findShortages(
+                                            p,
+                                            store,
+                                          ).length,
+                                          onTap: () => _openDetail(p),
+                                          onEdit: () => _openEditor(store, p),
+                                        );
+                                }, childCount: productsAtLevel.length),
+                              ),
                             ),
                           ],
                         ),
