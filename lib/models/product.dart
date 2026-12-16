@@ -165,7 +165,6 @@ class Product {
     required this.salePrice,
     required this.photos,
     required this.components,
-    required this.workItems,
     required this.createdAt,
     required this.updatedAt,
     this.categoryId,
