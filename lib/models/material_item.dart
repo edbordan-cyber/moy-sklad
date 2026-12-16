@@ -17,6 +17,9 @@ class MaterialItem {
   /// Теги совместимости через запятую (используются для автозаполнения).
   final String compatibilityTags;
 
+  /// Имена файлов фотографий во внутренней папке material_photos.
+  final List<String> photos;
+
   const MaterialItem({
     required this.id,
     required this.name,
@@ -28,6 +31,7 @@ class MaterialItem {
     required this.updatedAt,
     this.categoryId,
     this.compatibilityTags = '',
+    this.photos = const [],
   });
 
   List<String> get tagList => parseTags(compatibilityTags);
@@ -40,6 +44,7 @@ class MaterialItem {
     required double minThreshold,
     String? categoryId,
     String compatibilityTags = '',
+    List<String> photos = const [],
   }) {
     final now = DateTime.now();
     return MaterialItem(
@@ -53,6 +58,7 @@ class MaterialItem {
       updatedAt: now,
       categoryId: categoryId,
       compatibilityTags: compatibilityTags.trim(),
+      photos: List.unmodifiable(photos),
     );
   }
 
@@ -70,6 +76,7 @@ class MaterialItem {
     String? categoryId,
     bool clearCategory = false,
     String? compatibilityTags,
+    List<String>? photos,
   }) {
     return MaterialItem(
       id: id,
@@ -82,6 +89,7 @@ class MaterialItem {
       updatedAt: DateTime.now(),
       categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
       compatibilityTags: compatibilityTags ?? this.compatibilityTags,
+      photos: photos == null ? this.photos : List.unmodifiable(photos),
     );
   }
 
@@ -96,6 +104,7 @@ class MaterialItem {
     'updated_at': updatedAt.millisecondsSinceEpoch,
     'category_id': categoryId,
     'compat_tags': compatibilityTags,
+    'photo_names': photos.join(','),
   };
 
   factory MaterialItem.fromMap(Map<String, Object?> m) => MaterialItem(
@@ -113,5 +122,6 @@ class MaterialItem {
     ),
     categoryId: m['category_id'] as String?,
     compatibilityTags: (m['compat_tags'] as String?) ?? '',
+    photos: parseTags((m['photo_names'] as String?) ?? ''),
   );
 }

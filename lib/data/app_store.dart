@@ -242,6 +242,13 @@ class AppStore extends ChangeNotifier {
   ];
 
   // ---------------------------------------------------------------- материалы
+  /// Удаляет фото, которые больше не привязаны ни к одному материалу.
+  Future<void> _cleanupMaterialPhotos() async {
+    await PhotoService.instance.keepOnlyMaterialPhotos(
+      materials.expand((item) => item.photos),
+    );
+  }
+
   Future<void> saveMaterial(MaterialItem item) async {
     final existing = materialById(item.id);
     if (existing == null) {
@@ -250,6 +257,7 @@ class AppStore extends ChangeNotifier {
       await _db.updateMaterial(item);
     }
     await reload();
+    await _cleanupMaterialPhotos();
   }
 
   Future<void> deleteMaterial(String id) async {
@@ -261,6 +269,7 @@ class AppStore extends ChangeNotifier {
     }
     await _db.deleteMaterial(id);
     await reload();
+    await _cleanupMaterialPhotos();
   }
 
   /// Возвращает имена позиций, у которых остаток стал ниже порога.

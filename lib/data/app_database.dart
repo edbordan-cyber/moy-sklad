@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 8;
+  static const int schemaVersion = 9;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -60,6 +60,7 @@ class AppDatabase {
         await _applyV6Defaults();
         await _applyV7Columns(db);
         await _applyV8Columns(db);
+        await _applyV9Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -108,6 +109,10 @@ class AppDatabase {
         if (oldVersion < 8) {
           await _applyV8Columns(db);
         }
+        // Миграция на версию 9: фотографии материалов (аддитивно).
+        if (oldVersion < 9) {
+          await _applyV9Columns(db);
+        }
       },
     );
     _db = opened;
@@ -137,7 +142,8 @@ class AppDatabase {
       min_threshold REAL NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
-      category_id TEXT
+      category_id TEXT,
+      photo_names TEXT NOT NULL DEFAULT ''
     )''',
     'CREATE INDEX IF NOT EXISTS idx_materials_name ON materials(name)',
     '''CREATE TABLE IF NOT EXISTS products (
@@ -1144,6 +1150,20 @@ class AppDatabase {
   static const List<(String, String, String)> _v8Columns = [
     ('product_categories', 'sort_order', 'INTEGER NOT NULL DEFAULT 0'),
   ];
+
+  static const List<(String, String, String)> _v9Columns = [
+    ('materials', 'photo_names', "TEXT NOT NULL DEFAULT ''"),
+  ];
+
+  /// Мягкая миграция v9: фотографии материалов.
+  /// Колонка добавляется только при отсутствии, старые остатки/цены не меняются.
+  Future<void> _applyV9Columns(Database db) async {
+    for (final (table, column, definition) in _v9Columns) {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      if (info.any((row) => row['name'] == column)) continue;
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+  }
 
   /// Мягкая миграция v8: ручная сортировка папок каталога.
   Future<void> _applyV8Columns(Database db) async {

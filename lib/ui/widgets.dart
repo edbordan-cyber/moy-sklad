@@ -172,17 +172,19 @@ class StoredImage extends StatelessWidget {
   final String fileName;
   final BoxFit fit;
   final Widget? placeholder;
+  final String folder;
 
   const StoredImage({
     super.key,
     required this.fileName,
     this.fit = BoxFit.cover,
     this.placeholder,
+    this.folder = PhotoService.photosDirName,
   });
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
-    future: PhotoService.instance.photoFile(fileName),
+    future: PhotoService.instance.fileIn(folder, fileName),
     builder: (context, snapshot) {
       if (!snapshot.hasData) {
         return placeholder ?? Container(color: const Color(0xFF263238));

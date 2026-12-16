@@ -1,13 +1,30 @@
 import 'package:flutter/material.dart';
 
+import '../services/photo_service.dart';
 import 'widgets.dart';
 
-/// Карусель фотографий изделия с уменьшенными точками и просмотром на весь экран.
+/// Открывает фото на весь экран. Используется каруселью и миниатюрами материалов.
+Future<void> openPhotoViewer(
+  BuildContext context,
+  List<String> photos,
+  int index, {
+  String folder = PhotoService.photosDirName,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (_) =>
+        PhotoViewer(photos: photos, initialIndex: index, folder: folder),
+  );
+}
+
+/// Карусель фотографий изделия/материала с точками и просмотром на весь экран.
 class PhotoCarousel extends StatefulWidget {
   final List<String> photos;
   final double height;
   final int? initialIndex;
   final ValueChanged<int>? onRemove;
+  final IconData removeIcon;
+  final String folder;
 
   const PhotoCarousel({
     super.key,
@@ -15,6 +32,8 @@ class PhotoCarousel extends StatefulWidget {
     this.height = 220,
     this.initialIndex,
     this.onRemove,
+    this.removeIcon = Icons.delete_outline,
+    this.folder = PhotoService.photosDirName,
   });
 
   @override
@@ -49,10 +68,7 @@ class _PhotoCarouselState extends State<PhotoCarousel> {
   }
 
   void _openFullscreen(int index) {
-    showDialog<void>(
-      context: context,
-      builder: (_) => PhotoViewer(photos: widget.photos, initialIndex: index),
-    );
+    openPhotoViewer(context, widget.photos, index, folder: widget.folder);
   }
 
   @override
@@ -98,6 +114,7 @@ class _PhotoCarouselState extends State<PhotoCarousel> {
                 onTap: () => _openFullscreen(index),
                 child: StoredImage(
                   fileName: widget.photos[index],
+                  folder: widget.folder,
                   fit: BoxFit.cover,
                 ),
               ),
@@ -127,10 +144,7 @@ class _PhotoCarouselState extends State<PhotoCarousel> {
                 child: CircleAvatar(
                   backgroundColor: Colors.black54,
                   child: IconButton(
-                    icon: const Icon(
-                      Icons.delete_outline,
-                      color: Colors.redAccent,
-                    ),
+                    icon: Icon(widget.removeIcon, color: Colors.redAccent),
                     onPressed: () => widget.onRemove!(_current),
                   ),
                 ),
@@ -166,11 +180,13 @@ class _PhotoCarouselState extends State<PhotoCarousel> {
 class PhotoViewer extends StatefulWidget {
   final List<String> photos;
   final int initialIndex;
+  final String folder;
 
   const PhotoViewer({
     super.key,
     required this.photos,
     required this.initialIndex,
+    this.folder = PhotoService.photosDirName,
   });
 
   @override
@@ -217,6 +233,7 @@ class _PhotoViewerState extends State<PhotoViewer> {
             child: Center(
               child: StoredImage(
                 fileName: widget.photos[index],
+                folder: widget.folder,
                 fit: BoxFit.contain,
               ),
             ),

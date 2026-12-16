@@ -6,10 +6,12 @@ import '../models/material_category.dart';
 import '../models/material_item.dart';
 import '../models/product.dart';
 import '../services/alert_controller.dart';
+import '../services/photo_service.dart';
 import '../theme.dart';
 import '../utils.dart';
 import 'material_category_editor.dart';
 import 'material_editor_sheet.dart';
+import 'photo_carousel.dart';
 import 'product_detail_screen.dart';
 import 'product_editor_screen.dart';
 import 'widgets.dart';
@@ -733,6 +735,95 @@ class _CategoryChip extends StatelessWidget {
   }
 }
 
+/// Миниатюра фото материала. При отсутствии фото — нейтральная иконка.
+/// Нажатие открывает фото на весь экран.
+class _MaterialPhotoThumb extends StatelessWidget {
+  final List<String> photos;
+  final bool low;
+
+  const _MaterialPhotoThumb({required this.photos, required this.low});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final hasPhoto = photos.isNotEmpty;
+    final thumb = Container(
+      width: 52,
+      height: 52,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A2429),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: low ? Colors.redAccent : accent.withValues(alpha: 0.35),
+        ),
+      ),
+      child: hasPhoto
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                StoredImage(
+                  fileName: photos.first,
+                  folder: PhotoService.materialPhotosDirName,
+                ),
+                const Positioned(
+                  right: 3,
+                  bottom: 2,
+                  child: Icon(
+                    Icons.photo_camera_rounded,
+                    size: 12,
+                    color: Colors.white70,
+                  ),
+                ),
+                if (photos.length > 1)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.only(
+                          bottomLeft: Radius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        '${photos.length}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            )
+          : Icon(
+              low ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
+              color: low ? Colors.redAccent : accent,
+              size: 26,
+            ),
+    );
+    if (!hasPhoto) return thumb;
+    return Tooltip(
+      message: 'Открыть фото',
+      child: GestureDetector(
+        onTap: () => openPhotoViewer(
+          context,
+          photos,
+          0,
+          folder: PhotoService.materialPhotosDirName,
+        ),
+        child: thumb,
+      ),
+    );
+  }
+}
+
 class _MaterialCard extends StatelessWidget {
   final MaterialItem item;
   final String? categoryName;
@@ -777,14 +868,7 @@ class _MaterialCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(
-                  low
-                      ? Icons.warning_amber_rounded
-                      : Icons.inventory_2_outlined,
-                  color: low
-                      ? Colors.redAccent
-                      : Theme.of(context).colorScheme.primary,
-                ),
+                _MaterialPhotoThumb(photos: item.photos, low: low),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(

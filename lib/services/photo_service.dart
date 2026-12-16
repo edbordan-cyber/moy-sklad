@@ -15,11 +15,16 @@ class PhotoService {
   static final PhotoService instance = PhotoService._();
 
   static const photosDirName = 'product_photos';
+  static const materialPhotosDirName = 'material_photos';
   static const soundsDirName = 'sounds';
 
   final ImagePicker _picker = ImagePicker();
 
   Future<Directory> get photoDir async => _dir(photosDirName);
+
+  /// Фотографии материалов хранятся отдельно от фото изделий,
+  /// но тоже во внутренней папке приложения и попадают в бэкап.
+  Future<Directory> get materialPhotoDir async => _dir(materialPhotosDirName);
 
   Future<Directory> get soundDir async => _dir(soundsDirName);
 
@@ -37,11 +42,14 @@ class PhotoService {
 
   Future<File> photoFile(String name) => fileIn(photosDirName, name);
 
+  Future<File> materialPhotoFile(String name) =>
+      fileIn(materialPhotosDirName, name);
+
   Future<File> soundFile(String name) => fileIn(soundsDirName, name);
 
   /// Копирует выбранное изображение во внутреннее хранилище и возвращает имя файла.
-  Future<String> copyImage(XFile image) async {
-    final dir = await photoDir;
+  Future<String> copyImage(XFile image, {String folder = photosDirName}) async {
+    final dir = await _dir(folder);
     var ext = p.extension(image.path).toLowerCase();
     if (ext.isEmpty) ext = '.jpg';
     final name = '${newId()}$ext';
@@ -49,6 +57,10 @@ class PhotoService {
     await File(image.path).copy(target.path);
     return name;
   }
+
+  /// Копирует фото материала в отдельную внутреннюю папку.
+  Future<String> copyMaterialImage(XFile image) =>
+      copyImage(image, folder: materialPhotosDirName);
 
   /// Копирует выбранный аудиофайл во внутреннее хранилище.
   Future<String?> copyAudioFile(PlatformFile file) async {
@@ -62,10 +74,13 @@ class PhotoService {
     return name;
   }
 
-  Future<void> deletePhoto(String name) async {
-    final file = await photoFile(name);
+  Future<void> deletePhoto(String name, {String folder = photosDirName}) async {
+    final file = await fileIn(folder, name);
     if (await file.exists()) await file.delete();
   }
+
+  Future<void> deleteMaterialPhoto(String name) =>
+      deletePhoto(name, folder: materialPhotosDirName);
 
   Future<void> deleteSound(String name) async {
     final file = await soundFile(name);
@@ -74,8 +89,11 @@ class PhotoService {
 
   /// Удаляет файлы, которые не привязаны ни к одному изделию.
   /// [referenced] — все имена фото из базы, а не только текущего изделия.
-  Future<void> keepOnlyPhotos(Iterable<String> referenced) async {
-    final dir = await photoDir;
+  Future<void> keepOnlyPhotos(
+    Iterable<String> referenced, {
+    String folder = photosDirName,
+  }) async {
+    final dir = await _dir(folder);
     final allowed = referenced.map(p.basename).toSet();
     for (final entity in dir.listSync(followLinks: false)) {
       if (entity is File && !allowed.contains(p.basename(entity.path))) {
@@ -84,7 +102,13 @@ class PhotoService {
     }
   }
 
+  /// Удаляет фото материалов, которые больше не привязаны ни к одному материалу.
+  Future<void> keepOnlyMaterialPhotos(Iterable<String> referenced) =>
+      keepOnlyPhotos(referenced, folder: materialPhotosDirName);
+
   Future<void> clearPhotos() async => _clear(await photoDir);
+
+  Future<void> clearMaterialPhotos() async => _clear(await materialPhotoDir);
 
   Future<void> clearSounds() async => _clear(await soundDir);
 
