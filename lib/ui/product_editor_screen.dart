@@ -28,6 +28,7 @@ class ProductEditorScreen extends StatefulWidget {
 class _ProductEditorScreenState extends State<ProductEditorScreen> {
   static const maxPhotos = 10;
   static const maxComponents = 10;
+  static const maxWorkItems = 10;
 
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
@@ -37,6 +38,8 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
   final _wholesalePrice = TextEditingController();
   final _minStock = TextEditingController();
   final List<TextEditingController> _quantities = [];
+  final List<TextEditingController> _workNames = [];
+  final List<TextEditingController> _workAmounts = [];
   final Set<String> _newPhotos = {};
   String? _selectedCategoryId;
   final Set<String> _compatibleCategoryIds = {};
@@ -83,6 +86,12 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
     for (final controller in _quantities) {
       controller.dispose();
     }
+    for (final controller in _workNames) {
+      controller.dispose();
+    }
+    for (final controller in _workAmounts) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -98,6 +107,23 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
         _quantities[i].text = fmt(_draft.components[i].quantity);
       }
     }
+
+    while (_workNames.length < _draft.workItems.length) {
+      _workNames.add(TextEditingController());
+      _workAmounts.add(TextEditingController());
+    }
+    while (_workNames.length > _draft.workItems.length) {
+      _workNames.removeLast().dispose();
+      _workAmounts.removeLast().dispose();
+    }
+    for (var i = 0; i < _draft.workItems.length; i++) {
+      if (_workNames[i].text.isEmpty) {
+        _workNames[i].text = _draft.workItems[i].name;
+      }
+      if (_workAmounts[i].text.isEmpty) {
+        _workAmounts[i].text = fmt(_draft.workItems[i].amount);
+      }
+    }
   }
 
   List<ProductComponent> _componentsWithFields() {
@@ -110,12 +136,26 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
     return result;
   }
 
+  List<ProductWorkItem> _workItemsWithFields() {
+    final result = <ProductWorkItem>[];
+    for (var i = 0; i < _draft.workItems.length; i++) {
+      final item = _draft.workItems[i];
+      final name = _workNames[i].text;
+      final amount = parseDouble(_workAmounts[i].text) ?? item.amount;
+      result.add(item.copyWith(name: name, amount: amount));
+    }
+    return result;
+  }
+
   double _cost(AppStore store) {
     var total = 0.0;
     for (final component in _componentsWithFields()) {
       final price =
           store.materialById(component.materialId)?.price ?? component.price;
       total += component.quantity * price;
+    }
+    for (final work in _workItemsWithFields()) {
+      total += work.amount;
     }
     return total;
   }
@@ -192,6 +232,31 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
     _syncControllers();
   }
 
+  void _addWorkItem() {
+    if (_draft.workItems.length >= maxWorkItems) {
+      _message('Можно добавить не более $maxWorkItems пунктов работы/зарплаты');
+      return;
+    }
+    setState(() {
+      _draft = _draft.copyWith(
+        workItems: [
+          ..._draft.workItems,
+          ProductWorkItem.create(name: '', amount: 0),
+        ],
+      );
+    });
+    _syncControllers();
+  }
+
+  void _removeWorkItem(int index) {
+    setState(() {
+      final workItems = List<ProductWorkItem>.from(_draft.workItems)
+        ..removeAt(index);
+      _draft = _draft.copyWith(workItems: workItems);
+    });
+    _syncControllers();
+  }
+
   void _changeMaterial(int index, String materialId, AppStore store) {
     final material = store.materialById(materialId);
     if (material == null) return;
@@ -237,6 +302,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
       minStock: parseDouble(_minStock.text) ?? 0,
       photos: _draft.photos,
       components: components,
+      workItems: _workItemsWithFields(),
       categoryId: _selectedCategoryId,
       compatibleCategoryIds: _compatibleCategoryIds.toList(),
     );
@@ -433,7 +499,18 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
       onPopInvokedWithResult: _onPop,
       child: Consumer<AppStore>(
         builder: (context, store, _) {
-          final cost = _cost(store);
+          final materialsCost = _componentsWithFields().fold(
+            0.0,
+            (sum, c) =>
+                sum +
+                c.quantity *
+                    (store.materialById(c.materialId)?.price ?? c.price),
+          );
+          final workCost = _workItemsWithFields().fold(
+            0.0,
+            (sum, w) => sum + w.amount,
+          );
+          final cost = materialsCost + workCost;
           final sale = parseDouble(_regularPrice.text) ?? 0;
           final profit = sale - cost;
           final shortages = _shortages(store);
@@ -712,6 +789,86 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                         ),
                       );
                     }),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: SectionTitle('Работа / Зарплата (до 10)'),
+                        ),
+                        IconButton(
+                          onPressed: _addWorkItem,
+                          tooltip: 'Добавить пункт работы/зарплаты',
+                          icon: const Icon(Icons.add_circle_outline),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (_draft.workItems.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'Работы и выплаты не добавлены. Нажмите «+», чтобы добавить пункт.',
+                          style: TextStyle(color: Colors.white60),
+                        ),
+                      ),
+                    ...List.generate(_draft.workItems.length, (index) {
+                      final work = _draft.workItems[index];
+                      return Card(
+                        color: AppThemeCard.color(themeKind),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: _workNames[index],
+                                      decoration: const InputDecoration(
+                                        labelText: 'Наименование / Сотрудник',
+                                        hintText: 'Напр. Вова, Эдик, Сварка',
+                                      ),
+                                      onChanged: (_) => setState(() {}),
+                                    ),
+                                  ),
+                                  IconButton(
+                                    onPressed: () => _removeWorkItem(index),
+                                    tooltip: 'Убрать пункт',
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      color: Colors.redAccent,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: NumberField(
+                                      controller: _workAmounts[index],
+                                      label: 'Сумма за 1 изделие (₽)',
+                                      suffix: '₽',
+                                      allowEmpty: true,
+                                      onChanged: (_) => setState(() {}),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Сумма: ${money(work.amount)}',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
                     FilledButton.icon(
                       onPressed: () => _addComponent(store),
                       icon: const Icon(Icons.add),
@@ -740,7 +897,17 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                       child: Padding(
                         padding: const EdgeInsets.all(16),
                         child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            _CalcRow(
+                              label: 'Материалы',
+                              value: money(materialsCost),
+                            ),
+                            _CalcRow(
+                              label: 'Работа / Зарплата',
+                              value: money(workCost),
+                            ),
+                            const Divider(),
                             _CalcRow(
                               label: 'Себестоимость',
                               value: money(cost),

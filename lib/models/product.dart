@@ -73,6 +73,48 @@ class ProductComponent {
   );
 }
 
+/// Пункт работы/зарплаты в калькуляции изделия.
+/// Не привязан к складу, не списывается, только учитывается в себестоимости.
+class ProductWorkItem {
+  final String id;
+  final String name; // Наименование / Сотрудник (Вова, Эдик, Сварка...)
+  final double amount; // Стоимость работы за 1 изделие
+
+  const ProductWorkItem({
+    required this.id,
+    required this.name,
+    required this.amount,
+  });
+
+  factory ProductWorkItem.create({
+    required String name,
+    required double amount,
+  }) {
+    return ProductWorkItem(id: newId(), name: name.trim(), amount: amount);
+  }
+
+  ProductWorkItem copyWith({String? name, double? amount}) => ProductWorkItem(
+    id: id,
+    name: name ?? this.name,
+    amount: amount ?? this.amount,
+  );
+
+  Map<String, Object?> toMap({required String productId, required int order}) =>
+      {
+        'id': id,
+        'product_id': productId,
+        'name': name,
+        'amount': amount,
+        'sort_order': order,
+      };
+
+  factory ProductWorkItem.fromMap(Map<String, Object?> m) => ProductWorkItem(
+    id: m['id'] as String,
+    name: (m['name'] as String?) ?? '',
+    amount: (m['amount'] as num?)?.toDouble() ?? 0,
+  );
+}
+
 /// Готовое изделие / модель.
 class Product {
   final String id;
@@ -81,6 +123,7 @@ class Product {
   final double salePrice;
   final List<String> photos;
   final List<ProductComponent> components;
+  final List<ProductWorkItem> workItems;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -122,6 +165,7 @@ class Product {
     required this.salePrice,
     required this.photos,
     required this.components,
+    required this.workItems,
     required this.createdAt,
     required this.updatedAt,
     this.categoryId,
@@ -135,6 +179,7 @@ class Product {
     this.stock = 0,
     this.minStock = 0,
     this.sortOrder = 0,
+    this.workItems = const [],
   });
 
   /// Готовый запас достиг минимального порога или ушёл в минус.
@@ -166,6 +211,7 @@ class Product {
       salePrice: salePrice,
       photos: const [],
       components: const [],
+      workItems: const [],
       createdAt: now,
       updatedAt: now,
       categoryId: categoryId,
@@ -179,8 +225,10 @@ class Product {
     );
   }
 
-  /// Себестоимость по актуальным ценам со склада.
-  double get cost => components.fold(0.0, (sum, c) => sum + c.amount);
+  /// Себестоимость по актуальным ценам со склада (материалы + работа).
+  double get cost =>
+      components.fold(0.0, (sum, c) => sum + c.amount) +
+      workItems.fold(0.0, (sum, w) => sum + w.amount);
 
   double get profit => salePrice - cost;
 
@@ -190,6 +238,7 @@ class Product {
     double? salePrice,
     List<String>? photos,
     List<ProductComponent>? components,
+    List<ProductWorkItem>? workItems,
     String? categoryId,
     bool clearCategory = false,
     String? article,
@@ -211,6 +260,7 @@ class Product {
     salePrice: salePrice ?? this.salePrice,
     photos: photos ?? this.photos,
     components: components ?? this.components,
+    workItems: workItems ?? this.workItems,
     createdAt: createdAt,
     updatedAt: DateTime.now(),
     categoryId: clearCategory ? null : (categoryId ?? this.categoryId),

@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 10;
+  static const int schemaVersion = 11;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -62,6 +62,7 @@ class AppDatabase {
         await _applyV8Columns(db);
         await _applyV9Columns(db);
         await _applyV10Columns(db);
+        await _applyV11Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -117,6 +118,10 @@ class AppDatabase {
         // Миграция на версию 10: ручная сортировка материалов и готовых изделий.
         if (oldVersion < 10) {
           await _applyV10Columns(db);
+        }
+        // Миграция на версию 11: пункты работы/зарплаты в калькуляции изделий.
+        if (oldVersion < 11) {
+          await _applyV11Columns(db);
         }
       },
     );
@@ -182,6 +187,15 @@ class AppDatabase {
       FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
     )''',
     'CREATE INDEX IF NOT EXISTS idx_photos_product ON photos(product_id)',
+    '''CREATE TABLE IF NOT EXISTS work_items (
+      id TEXT PRIMARY KEY,
+      product_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+    )''',
+    'CREATE INDEX IF NOT EXISTS idx_work_items_product ON work_items(product_id)',
     '''CREATE TABLE IF NOT EXISTS production_records (
       id TEXT PRIMARY KEY,
       product_id TEXT NOT NULL DEFAULT '',
@@ -546,6 +560,10 @@ class AppDatabase {
       orderBy: 'sort_order ASC',
     );
     final photoRows = await db.query('photos', orderBy: 'sort_order ASC');
+    final workItemRows = await db.query(
+      'work_items',
+      orderBy: 'sort_order ASC',
+    );
 
     final componentsByProduct = <String, List<ProductComponent>>{};
     for (final row in componentRows) {
@@ -565,6 +583,13 @@ class AppDatabase {
     for (final row in photoRows) {
       (photosByProduct[row['product_id'] as String] ??= []).add(
         row['file_name'] as String,
+      );
+    }
+
+    final workItemsByProduct = <String, List<ProductWorkItem>>{};
+    for (final row in workItemRows) {
+      (workItemsByProduct[row['product_id'] as String] ??= []).add(
+        ProductWorkItem.fromMap(row),
       );
     }
 
@@ -596,6 +621,7 @@ class AppDatabase {
                 .where((s) => s.isNotEmpty)
                 .toList(),
             sortOrder: (row['sort_order'] as num?)?.toInt() ?? 0,
+            workItems: workItemsByProduct[id] ?? const [],
           );
         })
         .toList(growable: false);
@@ -681,7 +707,23 @@ class AppDatabase {
       }
       await _writeProductLinks(tx, product);
       await _writeProductCategoryLinks(tx, product);
+      await _writeProductWorkItems(tx, product);
     });
+  }
+
+  /// Сохраняет пункты работы/зарплаты изделия.
+  Future<void> _writeProductWorkItems(Transaction tx, Product product) async {
+    await tx.delete(
+      'work_items',
+      where: 'product_id = ?',
+      whereArgs: [product.id],
+    );
+    for (var i = 0; i < product.workItems.length; i++) {
+      await tx.insert(
+        'work_items',
+        product.workItems[i].toMap(productId: product.id, order: i),
+      );
+    }
   }
 
   /// Перезаписывает связи изделия с папками каталога (многие-ко-многим).
@@ -742,6 +784,7 @@ class AppDatabase {
         where: 'product_id = ? OR linked_product_id = ?',
         whereArgs: [id, id],
       );
+      await tx.delete('work_items', where: 'product_id = ?', whereArgs: [id]);
       await tx.delete('products', where: 'id = ?', whereArgs: [id]);
     });
   }
@@ -1166,6 +1209,16 @@ class AppDatabase {
     ('materials', 'sort_order', 'INTEGER NOT NULL DEFAULT 0'),
     ('products', 'sort_order', 'INTEGER NOT NULL DEFAULT 0'),
   ];
+
+  static const List<(String, String, String)> _v11Columns = [];
+
+  /// Мягкая миграция v11: таблица пунктов работы/зарплаты (work_items).
+  /// Таблица создаётся в onCreate, здесь только на случай обновления со старой версии.
+  Future<void> _applyV11Columns(Database db) async {
+    // Таблица work_items создаётся в onCreate через _schema.
+    // Если мигрируем со старой версии — таблица уже есть.
+    // Никаких ALTER TABLE не требуется.
+  }
 
   /// Мягкая миграция v9: фотографии материалов.
   /// Колонка добавляется только при отсутствии, старые остатки/цены не меняются.
