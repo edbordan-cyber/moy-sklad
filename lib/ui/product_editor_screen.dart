@@ -40,6 +40,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
   final Set<String> _newPhotos = {};
   String? _selectedCategoryId;
   final Set<String> _compatibleCategoryIds = {};
+  late List<String> _compatTags;
 
   late Product _draft;
   bool _saved = false;
@@ -63,6 +64,11 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
     _minStock.text = _draft.minStock > 0 ? fmt(_draft.minStock) : '';
     _selectedCategoryId = _draft.categoryId ?? widget.initialCategoryId;
     _compatibleCategoryIds.addAll(_draft.compatibleCategoryIds);
+    // При создании внутри папки — автоматически добавляем её в совместимость.
+    if (widget.product == null && widget.initialCategoryId != null) {
+      _compatibleCategoryIds.add(widget.initialCategoryId!);
+    }
+    _compatTags = parseTags(_draft.compatibilityTags);
     _syncControllers();
   }
 
