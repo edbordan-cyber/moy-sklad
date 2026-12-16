@@ -1213,11 +1213,19 @@ class AppDatabase {
   static const List<(String, String, String)> _v11Columns = [];
 
   /// Мягкая миграция v11: таблица пунктов работы/зарплаты (work_items).
-  /// Таблица создаётся в onCreate, здесь только на случай обновления со старой версии.
+  /// Создаёт таблицу, если её нет (в старых бэкапах с версией < 11 её нет).
   Future<void> _applyV11Columns(Database db) async {
-    // Таблица work_items создаётся в onCreate через _schema.
-    // Если мигрируем со старой версии — таблица уже есть.
-    // Никаких ALTER TABLE не требуется.
+    await db.execute('''CREATE TABLE IF NOT EXISTS work_items (
+      id TEXT PRIMARY KEY,
+      product_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      amount REAL NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+    )''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_work_items_product ON work_items(product_id)',
+    );
   }
 
   /// Мягкая миграция v9: фотографии материалов.
