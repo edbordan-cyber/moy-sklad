@@ -130,36 +130,37 @@ class _BottomNavBar extends StatelessWidget {
     final settings = context.watch<AppStore>().settings;
     final themeKind =
         AppThemeKind.values[settings.themeIndex % AppThemeKind.values.length];
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          height: kBottomNavigationBarHeight + 8,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: AppTheme.gradientAlignment(settings.gradientDirection).$1,
-              end: AppTheme.gradientAlignment(settings.gradientDirection).$2,
-              colors: AppTheme.gradient(
-                themeKind,
-                direction: settings.gradientDirection,
-                startColor: settings.gradientStartColor,
-                endColor: settings.gradientEndColor,
-              ).colors.map((c) => c.withValues(alpha: 0.72)).toList(),
-            ),
-            border: Border(
-              top: BorderSide(
-                color: Theme.of(context).colorScheme.outline
-                    .withValues(alpha: 0.2),
-                width: 1,
+    return RepaintBoundary(
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            height: kBottomNavigationBarHeight + 8,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: AppTheme.gradientAlignment(settings.gradientDirection).$1,
+                end: AppTheme.gradientAlignment(settings.gradientDirection).$2,
+                colors: AppTheme.gradient(
+                  themeKind,
+                  direction: settings.gradientDirection,
+                  startColor: settings.gradientStartColor,
+                  endColor: settings.gradientEndColor,
+                ).colors.map((c) => c.withValues(alpha: 0.72)).toList(),
+              ),
+              border: Border(
+                top: BorderSide(
+                  color: Theme.of(context).colorScheme.outline
+                      .withValues(alpha: 0.2),
+                  width: 1,
+                ),
               ),
             ),
-          ),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const ClampingScrollPhysics(),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: List.generate(destinations.length, (i) {
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const ClampingScrollPhysics(),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List.generate(destinations.length, (i) {
                 final d = destinations[i];
                 final isSelected = i == selectedIndex;
                 return GestureDetector(
@@ -208,6 +209,7 @@ class _BottomNavBar extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

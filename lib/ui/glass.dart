@@ -180,24 +180,20 @@ class GlassPanel extends StatelessWidget {
         ? child
         : Padding(padding: padding!, child: child);
 
-    final panel = LayoutBuilder(
-      builder: (context, constraints) {
-        final rect = Offset.zero & constraints.biggest;
-        final path = shape.getOuterPath(rect);
-        return ClipPath(
-          clipper: _ShapeClipper(shape, rect),
-          child: blurEnabled
-              ? BackdropFilter(
-                  filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-                  child: _glassStack(content, scheme, shape),
-                )
-              : _glassStack(content, scheme, shape),
-        );
-      },
+    final panel = ClipPath(
+      clipper: ShapeBorderClipper(shape: shape),
+      child: blurEnabled
+          ? BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+              child: _glassStack(content, scheme, shape),
+            )
+          : _glassStack(content, scheme, shape),
     );
-    return DecoratedBox(
-      decoration: ShapeDecoration(shape: shape, shadows: shadows),
-      child: panel,
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: ShapeDecoration(shape: shape, shadows: shadows),
+        child: panel,
+      ),
     );
   }
 
@@ -213,24 +209,27 @@ class GlassPanel extends StatelessWidget {
         children: [
           content,
           // Слой сквозного блика.
-          IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: Glass.specular(enabled: bevel3d, tint: tint),
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: Glass.specular(enabled: bevel3d, tint: tint),
+                ),
               ),
-              child: const SizedBox.expand(),
             ),
           ),
           // Градиентная hairline-фаска по контуру.
-          IgnorePointer(
-            child: CustomPaint(
-              painter: _BevelPainter(
-                gradient: Glass.bevel(
-                  enabled: bevel3d,
-                  outline: scheme.outline,
-                  alpha: bevelAlpha,
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _BevelPainter(
+                  gradient: Glass.bevel(
+                    enabled: bevel3d,
+                    outline: scheme.outline,
+                    alpha: bevelAlpha,
+                  ),
+                  shape: shape,
                 ),
-                shape: shape,
               ),
             ),
           ),
@@ -261,19 +260,4 @@ class _BevelPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BevelPainter old) =>
       old.gradient != gradient || old.shape != shape;
-}
-
-/// Clipper that applies a ShapeBorder's outer path for clipping.
-class _ShapeClipper extends CustomClipper<Path> {
-  final ShapeBorder shape;
-  final Rect rect;
-
-  const _ShapeClipper(this.shape, this.rect);
-
-  @override
-  Path getClip(Size size) => shape.getOuterPath(rect);
-
-  @override
-  bool shouldReclip(_ShapeClipper old) =>
-      old.shape != shape || old.rect != rect;
 }

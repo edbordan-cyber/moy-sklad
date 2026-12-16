@@ -41,10 +41,24 @@ class MoySkladApp extends StatelessWidget {
             GlobalCupertinoLocalizations.delegate,
           ],
           // Пользовательский фон (однотонный или градиент) рисуется под всем приложением.
+          // RepaintBoundary изолирует градиент от перерисовок поверх него
+          // (открытие диалогов/шторок/анимации маршрутов), иначе на слабых
+          // устройствах это вызывает зависание UI при включённом градиенте.
           builder: (context, child) {
             final content = child ?? const SizedBox.shrink();
             if (background == null) return content;
-            return DecoratedBox(decoration: background, child: content);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                RepaintBoundary(
+                  child: DecoratedBox(
+                    decoration: background,
+                    child: const SizedBox.expand(),
+                  ),
+                ),
+                content,
+              ],
+            );
           },
           home: const AppShell(),
         );
