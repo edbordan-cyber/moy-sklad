@@ -112,6 +112,9 @@ class Product {
   /// ID папок каталога, в которых отображается это изделие (для нескольких папок).
   final List<String> compatibleCategoryIds;
 
+  /// Порядок сортировки в общем списке склада (меньше = выше).
+  final int sortOrder;
+
   const Product({
     required this.id,
     required this.name,
@@ -131,6 +134,7 @@ class Product {
     this.compatibleCategoryIds = const [],
     this.stock = 0,
     this.minStock = 0,
+    this.sortOrder = 0,
   });
 
   /// Готовый запас достиг минимального порога или ушёл в минус.
@@ -152,6 +156,7 @@ class Product {
     String compatibilityTags = '',
     List<String> engineIds = const [],
     List<String> compatibleProductIds = const [],
+    int sortOrder = 0,
   }) {
     final now = DateTime.now();
     return Product(
@@ -170,6 +175,7 @@ class Product {
       compatibilityTags: compatibilityTags.trim(),
       engineIds: engineIds,
       compatibleProductIds: compatibleProductIds,
+      sortOrder: sortOrder,
     );
   }
 
@@ -197,6 +203,7 @@ class Product {
     List<String>? compatibleCategoryIds,
     double? stock,
     double? minStock,
+    int? sortOrder,
   }) => Product(
     id: id,
     name: name ?? this.name,
@@ -220,6 +227,7 @@ class Product {
     compatibleCategoryIds: compatibleCategoryIds ?? this.compatibleCategoryIds,
     stock: stock ?? this.stock,
     minStock: minStock ?? this.minStock,
+    sortOrder: sortOrder ?? this.sortOrder,
   );
 
   Map<String, Object?> toMap() => {
@@ -237,5 +245,6 @@ class Product {
     'stock': stock,
     'min_stock': minStock,
     'compat_category_ids': compatibleCategoryIds.join(','),
+    'sort_order': sortOrder,
   };
 }

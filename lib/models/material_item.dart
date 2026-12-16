@@ -20,6 +20,9 @@ class MaterialItem {
   /// Имена файлов фотографий во внутренней папке material_photos.
   final List<String> photos;
 
+  /// Порядок сортировки в списке склада (меньше = выше).
+  final int sortOrder;
+
   const MaterialItem({
     required this.id,
     required this.name,
@@ -32,6 +35,7 @@ class MaterialItem {
     this.categoryId,
     this.compatibilityTags = '',
     this.photos = const [],
+    this.sortOrder = 0,
   });
 
   List<String> get tagList => parseTags(compatibilityTags);
@@ -45,6 +49,7 @@ class MaterialItem {
     String? categoryId,
     String compatibilityTags = '',
     List<String> photos = const [],
+    int sortOrder = 0,
   }) {
     final now = DateTime.now();
     return MaterialItem(
@@ -59,6 +64,7 @@ class MaterialItem {
       categoryId: categoryId,
       compatibilityTags: compatibilityTags.trim(),
       photos: List.unmodifiable(photos),
+      sortOrder: sortOrder,
     );
   }
 
@@ -77,6 +83,7 @@ class MaterialItem {
     bool clearCategory = false,
     String? compatibilityTags,
     List<String>? photos,
+    int? sortOrder,
   }) {
     return MaterialItem(
       id: id,
@@ -90,6 +97,7 @@ class MaterialItem {
       categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
       compatibilityTags: compatibilityTags ?? this.compatibilityTags,
       photos: photos == null ? this.photos : List.unmodifiable(photos),
+      sortOrder: sortOrder ?? this.sortOrder,
     );
   }
 
@@ -105,6 +113,7 @@ class MaterialItem {
     'category_id': categoryId,
     'compat_tags': compatibilityTags,
     'photo_names': photos.join(','),
+    'sort_order': sortOrder,
   };
 
   factory MaterialItem.fromMap(Map<String, Object?> m) => MaterialItem(
@@ -123,5 +132,6 @@ class MaterialItem {
     categoryId: m['category_id'] as String?,
     compatibilityTags: (m['compat_tags'] as String?) ?? '',
     photos: parseTags((m['photo_names'] as String?) ?? ''),
+    sortOrder: (m['sort_order'] as num?)?.toInt() ?? 0,
   );
 }

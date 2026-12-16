@@ -252,12 +252,42 @@ class AppStore extends ChangeNotifier {
   Future<void> saveMaterial(MaterialItem item) async {
     final existing = materialById(item.id);
     if (existing == null) {
-      await _db.insertMaterial(item);
+      final maxOrder = materials.isEmpty
+          ? -1
+          : materials.map((m) => m.sortOrder).reduce((a, b) => a > b ? a : b);
+      await _db.insertMaterial(item.copyWith(sortOrder: maxOrder + 1));
     } else {
       await _db.updateMaterial(item);
     }
     await reload();
     await _cleanupMaterialPhotos();
+  }
+
+  /// Перемещение материала в пределах видимого списка (учитывает фильтр категории).
+  Future<void> moveMaterialInVisibleList(
+    String id,
+    int delta,
+    List<String> visibleIds,
+  ) async {
+    final index = visibleIds.indexOf(id);
+    final target = index + delta;
+    if (index < 0 || target < 0 || target >= visibleIds.length) return;
+    final ordered = visibleIds
+        .map((e) => materialById(e))
+        .whereType<MaterialItem>()
+        .toList();
+    if (ordered.length != visibleIds.length) return;
+    final slots = ordered.map((e) => e.sortOrder).toList()..sort();
+    final moved = ordered.removeAt(index);
+    ordered.insert(target, moved);
+    for (var i = 0; i < ordered.length; i++) {
+      final item = ordered[i];
+      final newOrder = slots[i];
+      if (item.sortOrder != newOrder || item.id == id) {
+        await _db.updateMaterial(item.copyWith(sortOrder: newOrder));
+      }
+    }
+    await reload();
   }
 
   Future<void> deleteMaterial(String id) async {
@@ -312,11 +342,49 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> saveProduct(Product product) async {
-    await _db.saveProduct(_withInheritedTags(product));
+    final existing = productById(product.id);
+    final toSave = existing == null
+        ? product.copyWith(
+            sortOrder: products.isEmpty
+                ? 0
+                : products
+                          .map((p) => p.sortOrder)
+                          .reduce((a, b) => a > b ? a : b) +
+                      1,
+          )
+        : product;
+    await _db.saveProduct(_withInheritedTags(toSave));
     await reload();
     await PhotoService.instance.keepOnlyPhotos(
       products.expand((item) => item.photos),
     );
+  }
+
+  /// Перемещение готового изделия в пределах видимого списка.
+  Future<void> moveProductInVisibleList(
+    String id,
+    int delta,
+    List<String> visibleIds,
+  ) async {
+    final index = visibleIds.indexOf(id);
+    final target = index + delta;
+    if (index < 0 || target < 0 || target >= visibleIds.length) return;
+    final ordered = visibleIds
+        .map((e) => productById(e))
+        .whereType<Product>()
+        .toList();
+    if (ordered.length != visibleIds.length) return;
+    final slots = ordered.map((e) => e.sortOrder).toList()..sort();
+    final moved = ordered.removeAt(index);
+    ordered.insert(target, moved);
+    for (var i = 0; i < ordered.length; i++) {
+      final item = ordered[i];
+      final newOrder = slots[i];
+      if (item.sortOrder != newOrder || item.id == id) {
+        await _db.saveProduct(item.copyWith(sortOrder: newOrder));
+      }
+    }
+    await reload();
   }
 
   Future<void> deleteProduct(Product product) async {

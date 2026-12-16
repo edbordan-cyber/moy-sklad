@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 9;
+  static const int schemaVersion = 10;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -61,6 +61,7 @@ class AppDatabase {
         await _applyV7Columns(db);
         await _applyV8Columns(db);
         await _applyV9Columns(db);
+        await _applyV10Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -113,6 +114,10 @@ class AppDatabase {
         if (oldVersion < 9) {
           await _applyV9Columns(db);
         }
+        // Миграция на версию 10: ручная сортировка материалов и готовых изделий.
+        if (oldVersion < 10) {
+          await _applyV10Columns(db);
+        }
       },
     );
     _db = opened;
@@ -143,7 +148,8 @@ class AppDatabase {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       category_id TEXT,
-      photo_names TEXT NOT NULL DEFAULT ''
+      photo_names TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0
     )''',
     'CREATE INDEX IF NOT EXISTS idx_materials_name ON materials(name)',
     '''CREATE TABLE IF NOT EXISTS products (
@@ -153,7 +159,8 @@ class AppDatabase {
       sale_price REAL NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
-      category_id TEXT
+      category_id TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0
     )''',
     '''CREATE TABLE IF NOT EXISTS components (
       id TEXT PRIMARY KEY,
@@ -457,18 +464,16 @@ class AppDatabase {
   // ---------------------------------------------------------------- материалы
   Future<List<MaterialItem>> getMaterials({String? categoryId}) async {
     final db = await database;
+    const orderBy = 'sort_order ASC, name COLLATE NOCASE ASC';
     if (categoryId == null) {
-      final rows = await db.query(
-        'materials',
-        orderBy: 'name COLLATE NOCASE ASC',
-      );
+      final rows = await db.query('materials', orderBy: orderBy);
       return rows.map(MaterialItem.fromMap).toList(growable: false);
     }
     final rows = await db.query(
       'materials',
       where: 'category_id = ?',
       whereArgs: [categoryId],
-      orderBy: 'name COLLATE NOCASE ASC',
+      orderBy: orderBy,
     );
     return rows.map(MaterialItem.fromMap).toList(growable: false);
   }
@@ -527,13 +532,14 @@ class AppDatabase {
   Future<List<Product>> getProducts({String? categoryId}) async {
     final db = await database;
     final materialMap = {for (final m in await getMaterials()) m.id: m};
+    const productOrderBy = 'sort_order ASC, name COLLATE NOCASE ASC';
     final productRows = categoryId == null
-        ? await db.query('products', orderBy: 'created_at DESC')
+        ? await db.query('products', orderBy: productOrderBy)
         : await db.query(
             'products',
             where: 'category_id = ?',
             whereArgs: [categoryId],
-            orderBy: 'created_at DESC',
+            orderBy: productOrderBy,
           );
     final componentRows = await db.query(
       'components',
@@ -589,6 +595,7 @@ class AppDatabase {
                 .split(',')
                 .where((s) => s.isNotEmpty)
                 .toList(),
+            sortOrder: (row['sort_order'] as num?)?.toInt() ?? 0,
           );
         })
         .toList(growable: false);
@@ -1155,6 +1162,11 @@ class AppDatabase {
     ('materials', 'photo_names', "TEXT NOT NULL DEFAULT ''"),
   ];
 
+  static const List<(String, String, String)> _v10Columns = [
+    ('materials', 'sort_order', 'INTEGER NOT NULL DEFAULT 0'),
+    ('products', 'sort_order', 'INTEGER NOT NULL DEFAULT 0'),
+  ];
+
   /// Мягкая миграция v9: фотографии материалов.
   /// Колонка добавляется только при отсутствии, старые остатки/цены не меняются.
   Future<void> _applyV9Columns(Database db) async {
@@ -1162,6 +1174,45 @@ class AppDatabase {
       final info = await db.rawQuery('PRAGMA table_info($table)');
       if (info.any((row) => row['name'] == column)) continue;
       await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+  }
+
+  /// Мягкая миграция v10: ручная сортировка материалов и готовых изделий.
+  Future<void> _applyV10Columns(Database db) async {
+    for (final (table, column, definition) in _v10Columns) {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      if (info.any((row) => row['name'] == column)) continue;
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+
+    // Бэкофилл материалов: по имени (стабильно, без потери данных).
+    final matRows = await db.query(
+      'materials',
+      columns: ['id', 'name'],
+      orderBy: "name COLLATE NOCASE ASC, created_at ASC",
+    );
+    for (var i = 0; i < matRows.length; i++) {
+      await db.update(
+        'materials',
+        {'sort_order': i},
+        where: 'id = ?',
+        whereArgs: [matRows[i]['id']],
+      );
+    }
+
+    // Бэкофилл готовых изделий: по имени (сохраняет видимый порядок).
+    final prodRows = await db.query(
+      'products',
+      columns: ['id', 'name'],
+      orderBy: "name COLLATE NOCASE ASC, created_at DESC",
+    );
+    for (var i = 0; i < prodRows.length; i++) {
+      await db.update(
+        'products',
+        {'sort_order': i},
+        where: 'id = ?',
+        whereArgs: [prodRows[i]['id']],
+      );
     }
   }
 

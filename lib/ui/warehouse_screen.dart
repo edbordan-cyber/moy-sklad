@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
@@ -9,6 +10,7 @@ import '../services/alert_controller.dart';
 import '../services/photo_service.dart';
 import '../theme.dart';
 import '../utils.dart';
+import 'card_move_menu.dart';
 import 'material_category_editor.dart';
 import 'material_editor_sheet.dart';
 import 'photo_carousel.dart';
@@ -99,6 +101,92 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
       isScrollControlled: true,
       builder: (_) => MaterialCategoryEditorSheet(store: store),
     );
+  }
+
+  Future<void> _showMaterialCardMenu(
+    AppStore store,
+    MaterialItem item,
+    List<MaterialItem> visibleItems,
+  ) async {
+    HapticFeedback.mediumImpact();
+    final index = visibleItems.indexWhere((e) => e.id == item.id);
+    final searching = _search.text.trim().isNotEmpty;
+    final action = await showCardMoveMenu(
+      context,
+      reorderEnabled: !searching,
+      canMoveUp: index > 0,
+      canMoveDown: index >= 0 && index < visibleItems.length - 1,
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case CardMoveMenuAction.up:
+        await store.moveMaterialInVisibleList(
+          item.id,
+          -1,
+          visibleItems.map((e) => e.id).toList(),
+        );
+      case CardMoveMenuAction.down:
+        await store.moveMaterialInVisibleList(
+          item.id,
+          1,
+          visibleItems.map((e) => e.id).toList(),
+        );
+      case CardMoveMenuAction.edit:
+        await _openEditor(store, item);
+      case CardMoveMenuAction.delete:
+        await _delete(store, item);
+    }
+  }
+
+  Future<void> _showFinishedCardMenu(
+    AppStore store,
+    Product product,
+    List<Product> visibleItems,
+  ) async {
+    HapticFeedback.mediumImpact();
+    final index = visibleItems.indexWhere((e) => e.id == product.id);
+    final searching = _finishedSearch.text.trim().isNotEmpty;
+    final action = await showCardMoveMenu(
+      context,
+      reorderEnabled: !searching,
+      canMoveUp: index > 0,
+      canMoveDown: index >= 0 && index < visibleItems.length - 1,
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case CardMoveMenuAction.up:
+        await store.moveProductInVisibleList(
+          product.id,
+          -1,
+          visibleItems.map((e) => e.id).toList(),
+        );
+      case CardMoveMenuAction.down:
+        await store.moveProductInVisibleList(
+          product.id,
+          1,
+          visibleItems.map((e) => e.id).toList(),
+        );
+      case CardMoveMenuAction.edit:
+        final saved = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute<bool>(
+            builder: (_) => ProductEditorScreen(product: product),
+          ),
+        );
+        if (saved == true && mounted) await store.reload();
+      case CardMoveMenuAction.delete:
+        await _deleteFinished(store, product);
+    }
+  }
+
+  Future<void> _deleteFinished(AppStore store, Product product) async {
+    final ok = await confirmAction(
+      context,
+      title: 'Удалить изделие?',
+      message: '«${product.name}» будет удалено вместе с калькуляцией и фото.',
+    );
+    if (!ok || !mounted) return;
+    await store.deleteProduct(product);
   }
 
   List<MaterialItem> _filteredItems(AppStore store) {
@@ -277,6 +365,11 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                             onMinus: () => _adjust(store, items[index], -1),
                             onEdit: () => _openEditor(store, items[index]),
                             onDelete: () => _delete(store, items[index]),
+                            onLongPress: () => _showMaterialCardMenu(
+                              store,
+                              items[index],
+                              items,
+                            ),
                           ),
                         ),
                 ),
@@ -434,6 +527,8 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                     ),
                     onPlus: () => _adjustFinished(store, items[index], 1),
                     onMinus: () => _adjustFinished(store, items[index], -1),
+                    onLongPress: () =>
+                        _showFinishedCardMenu(store, items[index], items),
                   ),
                 ),
         ),
@@ -451,12 +546,14 @@ class _FinishedCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onPlus;
   final VoidCallback onMinus;
+  final VoidCallback onLongPress;
 
   const _FinishedCard({
     required this.product,
     required this.onTap,
     required this.onPlus,
     required this.onMinus,
+    required this.onLongPress,
   });
 
   @override
@@ -475,6 +572,7 @@ class _FinishedCard extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(
@@ -831,6 +929,7 @@ class _MaterialCard extends StatelessWidget {
   final VoidCallback onMinus;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onLongPress;
 
   const _MaterialCard({
     required this.item,
@@ -839,152 +938,160 @@ class _MaterialCard extends StatelessWidget {
     required this.onMinus,
     required this.onEdit,
     required this.onDelete,
+    required this.onLongPress,
   });
 
   @override
   Widget build(BuildContext context) {
     final low = item.isLow;
-    return Card(
-      color: low
-          ? const Color(0xFF3A171B)
-          : AppThemeCard.color(
-              AppThemeKind.values[Theme.of(context).brightness ==
-                      Brightness.light
-                  ? 2
-                  : 0],
-            ),
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: low ? Colors.redAccent : Colors.transparent,
-          width: 1.5,
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onLongPress: onLongPress,
+      child: Card(
+        color: low
+            ? const Color(0xFF3A171B)
+            : AppThemeCard.color(
+                AppThemeKind.values[Theme.of(context).brightness ==
+                        Brightness.light
+                    ? 2
+                    : 0],
+              ),
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: low ? Colors.redAccent : Colors.transparent,
+            width: 1.5,
+          ),
         ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _MaterialPhotoThumb(photos: item.photos, low: low),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.name,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (categoryName != null)
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _MaterialPhotoThumb(photos: item.photos, low: low),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          'Категория: $categoryName',
+                          item.name,
                           style: const TextStyle(
-                            color: Colors.white60,
-                            fontSize: 11,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                    ],
+                        if (categoryName != null)
+                          Text(
+                            'Категория: $categoryName',
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 11,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined),
-                  tooltip: 'Изменить',
-                  onPressed: onEdit,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: 'Удалить',
-                  onPressed: onDelete,
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 16,
-              runSpacing: 6,
-              children: [
-                _ChipInfo(
-                  label: 'Остаток',
-                  value: '${fmt(item.stock)} ${item.unit}',
-                ),
-                _ChipInfo(label: 'Цена', value: money(item.price)),
-                _ChipInfo(
-                  label: 'Порог',
-                  value: '${fmt(item.minThreshold)} ${item.unit}',
-                ),
-                _ChipInfo(label: 'Стоимость', value: money(item.stockValue)),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onMinus,
-                    icon: const Icon(Icons.remove_rounded, size: 18),
-                    label: const Text('Списать'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.redAccent,
-                      iconColor: Colors.redAccent,
-                      side: const BorderSide(color: Colors.redAccent, width: 1),
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      alignment: Alignment.center,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: 'Изменить',
+                    onPressed: onEdit,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: 'Удалить',
+                    onPressed: onDelete,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                children: [
+                  _ChipInfo(
+                    label: 'Остаток',
+                    value: '${fmt(item.stock)} ${item.unit}',
+                  ),
+                  _ChipInfo(label: 'Цена', value: money(item.price)),
+                  _ChipInfo(
+                    label: 'Порог',
+                    value: '${fmt(item.minThreshold)} ${item.unit}',
+                  ),
+                  _ChipInfo(label: 'Стоимость', value: money(item.stockValue)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onMinus,
+                      icon: const Icon(Icons.remove_rounded, size: 18),
+                      label: const Text('Списать'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                        iconColor: Colors.redAccent,
+                        side: const BorderSide(
+                          color: Colors.redAccent,
+                          width: 1,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        alignment: Alignment.center,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: onPlus,
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Пополнить'),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.greenAccent,
-                      iconColor: Colors.greenAccent,
-                      side: const BorderSide(
-                        color: Colors.greenAccent,
-                        width: 1,
-                      ),
-                      minimumSize: const Size(0, 44),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 10,
-                      ),
-                      alignment: Alignment.center,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      textStyle: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onPlus,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Пополнить'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.greenAccent,
+                        iconColor: Colors.greenAccent,
+                        side: const BorderSide(
+                          color: Colors.greenAccent,
+                          width: 1,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        alignment: Alignment.center,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
