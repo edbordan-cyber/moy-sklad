@@ -23,6 +23,7 @@ abstract final class BackupService {
     final dbPath = await AppDatabase.instance.path;
     final photoDir = await PhotoService.instance.photoDir;
     final materialPhotoDir = await PhotoService.instance.materialPhotoDir;
+    final categoryPhotoDir = await PhotoService.instance.categoryPhotoDir;
     final soundDir = await PhotoService.instance.soundDir;
 
     // Закрываем БД, чтобы файл был в консистентном состоянии.
@@ -41,6 +42,7 @@ abstract final class BackupService {
 
       await _addDirectory(archive, photoDir, 'photos');
       await _addDirectory(archive, materialPhotoDir, 'material_photos');
+      await _addDirectory(archive, categoryPhotoDir, 'category_photos');
       await _addDirectory(archive, soundDir, 'sounds');
 
       final infoBytes = utf8.encode(
@@ -152,14 +154,20 @@ abstract final class BackupService {
 
       final photosDir = await PhotoService.instance.photoDir;
       final materialPhotosDir = await PhotoService.instance.materialPhotoDir;
+      final categoryPhotosDir = await PhotoService.instance.categoryPhotoDir;
       final soundsDir = await PhotoService.instance.soundDir;
       await PhotoService.instance.clearPhotos();
       await PhotoService.instance.clearMaterialPhotos();
+      await PhotoService.instance.clearCategoryPhotos();
       await PhotoService.instance.clearSounds();
       await _copyFolder(p.join(extractDir.path, 'photos'), photosDir);
       await _copyFolder(
         p.join(extractDir.path, 'material_photos'),
         materialPhotosDir,
+      );
+      await _copyFolder(
+        p.join(extractDir.path, 'category_photos'),
+        categoryPhotosDir,
       );
       await _copyFolder(p.join(extractDir.path, 'sounds'), soundsDir);
 

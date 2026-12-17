@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
 import '../models/product.dart';
 import '../models/product_category.dart';
+import '../services/photo_service.dart';
 import '../theme.dart';
 import '../utils.dart';
 import 'folder_icon.dart';
@@ -203,6 +206,241 @@ class CatalogScreenState extends State<CatalogScreen> {
     }
   }
 
+  Future<void> _showFolderCardMenu(AppStore store, ProductCategory cat) async {
+    HapticFeedback.mediumImpact();
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('«${cat.name}»'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.drive_file_move_outlined,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Переместить'),
+              onTap: () => Navigator.pop(dialogContext, 'move'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.redAccent,
+              ),
+              title: const Text(
+                'Удалить',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+              onTap: () => Navigator.pop(dialogContext, 'delete'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Отмена'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'move') {
+      await _moveCategoryToFolder(store, cat);
+    } else if (action == 'delete') {
+      await _deleteFolder(store, cat);
+    }
+  }
+
+  Future<void> _showProductCardMenu(AppStore store, Product product) async {
+    HapticFeedback.mediumImpact();
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('«${product.name}»'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.drive_file_move_outlined,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Переместить'),
+              onTap: () => Navigator.pop(dialogContext, 'move'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.redAccent,
+              ),
+              title: const Text(
+                'Удалить',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+              onTap: () => Navigator.pop(dialogContext, 'delete'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Отмена'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (action == 'move') {
+      await _moveProductToFolder(store, product);
+    } else if (action == 'delete') {
+      await _deleteProductFromCatalog(store, product);
+    }
+  }
+
+  /// Диалог выбора целевой папки. Исключает саму перемещаемую папку и всех
+  /// её потомков, чтобы предотвратить зацикливание.
+  Future<void> _moveCategoryToFolder(
+    AppStore store,
+    ProductCategory cat,
+  ) async {
+    final excluded = store.productCategoryDescendantIds(cat.id)..add(cat.id);
+    String? selected = cat.parentId;
+    final result = await showDialog<(bool, String?)>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (ctx, setDlg) => AlertDialog(
+            title: Text('Переместить «${cat.name}»'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  RadioListTile<String?>(
+                    title: const Text('Корневой каталог'),
+                    value: null,
+                    groupValue: selected,
+                    onChanged: (v) => setDlg(() => selected = v),
+                  ),
+                  ...store
+                      .productCategoriesTreeOrder()
+                      .where((c) => !excluded.contains(c.id))
+                      .map(
+                        (c) => RadioListTile<String?>(
+                          title: Text(
+                            '${'  ' * store.productCategoryDepth(c)}${c.name}',
+                          ),
+                          value: c.id,
+                          groupValue: selected,
+                          onChanged: (v) => setDlg(() => selected = v),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, (false, null)),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, (true, selected)),
+                child: const Text('Переместить'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (result == null || !result.$1 || !mounted) return;
+    final target = result.$2;
+    if (target == cat.parentId) return;
+    final newParent = target == null ? null : store.productCategoryById(target);
+    final newLevel = target == null
+        ? 0
+        : store.productCategoryDepth(newParent!) + 1;
+    await store.saveProductCategory(
+      cat.copyWith(
+        parentId: target,
+        level: newLevel,
+        clearParent: target == null,
+      ),
+    );
+    if (_currentCategoryId == cat.id && mounted) {
+      setState(() => _currentCategoryId = target);
+    }
+  }
+
+  Future<void> _moveProductToFolder(AppStore store, Product product) async {
+    String? selected = product.categoryId;
+    final result = await showDialog<(bool, String?)>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (ctx, setDlg) => AlertDialog(
+            title: Text('Переместить «${product.name}»'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  RadioListTile<String?>(
+                    title: const Text('Корневой каталог (без папки)'),
+                    value: null,
+                    groupValue: selected,
+                    onChanged: (v) => setDlg(() => selected = v),
+                  ),
+                  ...store.productCategoriesTreeOrder().map(
+                    (c) => RadioListTile<String?>(
+                      title: Text(
+                        '${'  ' * store.productCategoryDepth(c)}${c.name}',
+                      ),
+                      value: c.id,
+                      groupValue: selected,
+                      onChanged: (v) => setDlg(() => selected = v),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, (false, null)),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, (true, selected)),
+                child: const Text('Переместить'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (result == null || !result.$1 || !mounted) return;
+    final target = result.$2;
+    if (target == product.categoryId) return;
+    await store.saveProduct(
+      product.copyWith(categoryId: target, clearCategory: target == null),
+    );
+  }
+
+  Future<void> _deleteProductFromCatalog(
+    AppStore store,
+    Product product,
+  ) async {
+    final ok = await confirmAction(
+      context,
+      title: 'Удалить изделие?',
+      message: '«${product.name}» будет удалено вместе с калькуляцией и фото.',
+      confirmLabel: 'Удалить',
+      danger: true,
+    );
+    if (!ok || !mounted) return;
+    await store.deleteProduct(product);
+  }
+
   Widget _breadcrumbs(AppStore store) {
     final path = _path(store);
     final scheme = Theme.of(context).colorScheme;
@@ -270,6 +508,7 @@ class CatalogScreenState extends State<CatalogScreen> {
     ProductCategory cat, {
     bool showDragHandle = false,
     int? dragIndex,
+    VoidCallback? onLongPress,
   }) {
     final themeKind = AppThemeKind
         .values[store.settings.themeIndex % AppThemeKind.values.length];
@@ -305,6 +544,7 @@ class CatalogScreenState extends State<CatalogScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: () => _openFolder(cat.id),
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(
@@ -321,12 +561,26 @@ class CatalogScreenState extends State<CatalogScreen> {
                     ),
                   ),
                 ),
-              FolderIcon(
-                iconKey: cat.icon,
-                colorValue: cat.colorValue,
-                settings: store.settings,
-                size: 52,
-              ),
+              if (cat.photo != null)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: StoredImage(
+                      fileName: cat.photo!,
+                      folder: PhotoService.categoryPhotosDirName,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                )
+              else
+                FolderIcon(
+                  iconKey: cat.icon,
+                  colorValue: cat.colorValue,
+                  settings: store.settings,
+                  size: 52,
+                ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -497,7 +751,13 @@ class CatalogScreenState extends State<CatalogScreen> {
               style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
             ),
           ),
-          ...matchedFolders.map((c) => _folderTile(store, c)),
+          ...matchedFolders.map(
+            (c) => _folderTile(
+              store,
+              c,
+              onLongPress: () => _showFolderCardMenu(store, c),
+            ),
+          ),
         ],
         if (matchedProducts.isNotEmpty) ...[
           const Padding(
@@ -513,12 +773,14 @@ class CatalogScreenState extends State<CatalogScreen> {
                     product: p,
                     store: store,
                     onTap: () => _openDetail(p),
+                    onLongPress: () => _showProductCardMenu(store, p),
                   )
                 : _ProductCard(
                     product: p,
                     shortages: findShortages(p, store).length,
                     onTap: () => _openDetail(p),
                     onEdit: () => _openEditor(store, p),
+                    onLongPress: () => _showProductCardMenu(store, p),
                   ),
           ),
         ],
@@ -653,6 +915,8 @@ class CatalogScreenState extends State<CatalogScreen> {
                                       c,
                                       showDragHandle: true,
                                       dragIndex: index,
+                                      onLongPress: () =>
+                                          _showFolderCardMenu(store, c),
                                     ),
                                   );
                                 },
@@ -671,6 +935,8 @@ class CatalogScreenState extends State<CatalogScreen> {
                                           product: p,
                                           store: store,
                                           onTap: () => _openDetail(p),
+                                          onLongPress: () =>
+                                              _showProductCardMenu(store, p),
                                         )
                                       : _ProductCard(
                                           product: p,
@@ -680,6 +946,8 @@ class CatalogScreenState extends State<CatalogScreen> {
                                           ).length,
                                           onTap: () => _openDetail(p),
                                           onEdit: () => _openEditor(store, p),
+                                          onLongPress: () =>
+                                              _showProductCardMenu(store, p),
                                         );
                                 }, childCount: productsAtLevel.length),
                               ),
@@ -721,12 +989,14 @@ class _ProductCard extends StatelessWidget {
   final int shortages;
   final VoidCallback onTap;
   final VoidCallback onEdit;
+  final VoidCallback? onLongPress;
 
   const _ProductCard({
     required this.product,
     required this.shortages,
     required this.onTap,
     required this.onEdit,
+    this.onLongPress,
   });
 
   @override
@@ -740,6 +1010,7 @@ class _ProductCard extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -905,11 +1176,13 @@ class _ProductRow extends StatelessWidget {
   final Product product;
   final AppStore store;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   const _ProductRow({
     required this.product,
     required this.store,
     required this.onTap,
+    this.onLongPress,
   });
 
   @override
@@ -927,6 +1200,7 @@ class _ProductRow extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           child: Row(

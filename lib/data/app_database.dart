@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 11;
+  static const int schemaVersion = 12;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -122,6 +122,10 @@ class AppDatabase {
         // Миграция на версию 11: пункты работы/зарплаты в калькуляции изделий.
         if (oldVersion < 11) {
           await _applyV11Columns(db);
+        }
+        // Миграция на версию 12: кастомная иконка (фото) для папок каталога.
+        if (oldVersion < 12) {
+          await _applyV12Columns(db);
         }
       },
     );
@@ -1226,6 +1230,14 @@ class AppDatabase {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_work_items_product ON work_items(product_id)',
     );
+  }
+
+  /// Мягкая миграция v12: кастомная иконка (фото) для папок каталога.
+  /// Добавляет колонку photo в product_categories, если её нет.
+  Future<void> _applyV12Columns(Database db) async {
+    final info = await db.rawQuery('PRAGMA table_info(product_categories)');
+    if (info.any((row) => row['name'] == 'photo')) return;
+    await db.execute('ALTER TABLE product_categories ADD COLUMN photo TEXT');
   }
 
   /// Мягкая миграция v9: фотографии материалов.

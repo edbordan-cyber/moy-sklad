@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
 import '../models/product_category.dart';
+import '../services/photo_service.dart';
 import '../theme.dart';
 import 'folder_icon.dart';
 import 'widgets.dart';
@@ -40,6 +42,9 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
   late final TextEditingController _name;
   late String _iconKey;
   int? _colorValue;
+  String? _photo;
+  final Set<String> _newPhotos = {};
+  bool _saved = false;
 
   @override
   void initState() {
@@ -47,12 +52,48 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
     _name = TextEditingController(text: widget.category?.name ?? '');
     _iconKey = widget.category?.icon ?? 'folder';
     _colorValue = widget.category?.colorValue;
+    _photo = widget.category?.photo;
   }
 
   @override
   void dispose() {
     _name.dispose();
     super.dispose();
+  }
+
+  void _discardNewPhotos() {
+    for (final name in _newPhotos) {
+      PhotoService.instance.deleteCategoryPhoto(name);
+    }
+    _newPhotos.clear();
+  }
+
+  Future<void> _addPhoto(ImageSource source) async {
+    try {
+      final picked = source == ImageSource.camera
+          ? [await PhotoService.instance.pickFromCamera()]
+          : await PhotoService.instance.pickFromGallery();
+      final file = picked.whereType<XFile>().firstOrNull;
+      if (file == null) return;
+      final name = await PhotoService.instance.copyCategoryImage(file);
+      _newPhotos.add(name);
+      if (!mounted) return;
+      setState(() => _photo = name);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Не удалось добавить фото: $e')));
+    }
+  }
+
+  Future<void> _removePhoto() async {
+    if (_photo != null && _newPhotos.contains(_photo)) {
+      await PhotoService.instance.deleteCategoryPhoto(_photo!);
+      _newPhotos.remove(_photo);
+    }
+    if (!mounted) return;
+    setState(() => _photo = null);
   }
 
   Future<void> _save(AppStore store) async {
@@ -75,14 +116,18 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
             icon: _iconKey,
             colorValue: _colorValue,
             sortOrder: nextOrder,
+            photo: _photo,
           )
         : widget.category!.copyWith(
             name: _name.text,
             icon: _iconKey,
             colorValue: _colorValue,
             clearColor: _colorValue == null,
+            photo: _photo,
+            clearPhoto: _photo == null && widget.category?.photo != null,
           );
     await store.saveProductCategory(result);
+    _saved = true;
     if (!mounted) return;
     Navigator.pop(context);
   }
@@ -141,6 +186,105 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
                     (value ?? '').trim().isEmpty ? 'Введите название' : null,
               ),
 
+              const SizedBox(height: 20),
+              const SectionTitle('Обложка папки (фото)'),
+              const SizedBox(height: 10),
+              if (_photo != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      SizedBox(
+                        width: 96,
+                        height: 96,
+                        child: StoredImage(
+                          fileName: _photo!,
+                          folder: PhotoService.categoryPhotosDirName,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                      Positioned(
+                        right: 4,
+                        top: 4,
+                        child: CircleAvatar(
+                          radius: 16,
+                          backgroundColor: Colors.black54,
+                          child: IconButton(
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                            onPressed: _removePhoto,
+                            tooltip: 'Сбросить иконку',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _removePhoto,
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.redAccent,
+                          size: 18,
+                        ),
+                        label: const Text('Сбросить иконку'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.redAccent,
+                          side: BorderSide(
+                            color: Colors.redAccent.withValues(alpha: 0.6),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ] else
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _addPhoto(ImageSource.gallery),
+                        icon: const Icon(
+                          Icons.photo_library_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Выбрать из галереи'),
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _addPhoto(ImageSource.camera),
+                        icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                        label: const Text('Сделать фото'),
+                        style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               const SizedBox(height: 20),
               const SectionTitle('Иконка папки'),
               const SizedBox(height: 10),

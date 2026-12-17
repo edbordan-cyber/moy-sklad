@@ -16,6 +16,7 @@ class PhotoService {
 
   static const photosDirName = 'product_photos';
   static const materialPhotosDirName = 'material_photos';
+  static const categoryPhotosDirName = 'category_photos';
   static const soundsDirName = 'sounds';
 
   final ImagePicker _picker = ImagePicker();
@@ -25,6 +26,9 @@ class PhotoService {
   /// Фотографии материалов хранятся отдельно от фото изделий,
   /// но тоже во внутренней папке приложения и попадают в бэкап.
   Future<Directory> get materialPhotoDir async => _dir(materialPhotosDirName);
+
+  /// Кастомные иконки (фото) папок каталога.
+  Future<Directory> get categoryPhotoDir async => _dir(categoryPhotosDirName);
 
   Future<Directory> get soundDir async => _dir(soundsDirName);
 
@@ -45,6 +49,9 @@ class PhotoService {
   Future<File> materialPhotoFile(String name) =>
       fileIn(materialPhotosDirName, name);
 
+  Future<File> categoryPhotoFile(String name) =>
+      fileIn(categoryPhotosDirName, name);
+
   Future<File> soundFile(String name) => fileIn(soundsDirName, name);
 
   /// Копирует выбранное изображение во внутреннее хранилище и возвращает имя файла.
@@ -61,6 +68,14 @@ class PhotoService {
   /// Копирует фото материала в отдельную внутреннюю папку.
   Future<String> copyMaterialImage(XFile image) =>
       copyImage(image, folder: materialPhotosDirName);
+
+  /// Копирует кастомную иконку папки в отдельную внутреннюю папку.
+  Future<String> copyCategoryImage(XFile image) =>
+      copyImage(image, folder: categoryPhotosDirName);
+
+  /// Удаляет кастомную иконку папки.
+  Future<void> deleteCategoryPhoto(String name) =>
+      deletePhoto(name, folder: categoryPhotosDirName);
 
   /// Копирует выбранный аудиофайл во внутреннее хранилище.
   Future<String?> copyAudioFile(PlatformFile file) async {
@@ -109,6 +124,8 @@ class PhotoService {
   Future<void> clearPhotos() async => _clear(await photoDir);
 
   Future<void> clearMaterialPhotos() async => _clear(await materialPhotoDir);
+
+  Future<void> clearCategoryPhotos() async => _clear(await categoryPhotoDir);
 
   Future<void> clearSounds() async => _clear(await soundDir);
 

@@ -430,6 +430,10 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> deleteProductCategory(String id) async {
+    final cat = productCategoryById(id);
+    if (cat?.photo != null) {
+      await PhotoService.instance.deleteCategoryPhoto(cat.photo!);
+    }
     await _db.deleteProductCategory(id);
     await reload();
   }
