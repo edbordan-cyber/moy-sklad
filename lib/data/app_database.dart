@@ -1214,8 +1214,6 @@ class AppDatabase {
     ('products', 'sort_order', 'INTEGER NOT NULL DEFAULT 0'),
   ];
 
-  static const List<(String, String, String)> _v11Columns = [];
-
   /// Мягкая миграция v11: таблица пунктов работы/зарплаты (work_items).
   /// Создаёт таблицу, если её нет (в старых бэкапах с версией < 11 её нет).
   Future<void> _applyV11Columns(Database db) async {
