@@ -563,10 +563,10 @@ class CatalogScreenState extends State<CatalogScreen> {
                 ),
               if (cat.photo != null)
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(12),
                   child: SizedBox(
-                    width: 52,
-                    height: 52,
+                    width: 84,
+                    height: 56,
                     child: StoredImage(
                       fileName: cat.photo!,
                       folder: PhotoService.categoryPhotosDirName,

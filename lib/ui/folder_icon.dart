@@ -149,7 +149,7 @@ class FolderIcon extends StatelessWidget {
       return _metalTile(context, size, shape, tint, shadowColor);
     }
     if (preset == 2) {
-      // Dark Titanium / Carbon: глубокий графит, цветной символ.
+      // Dark Titanium / Carbon: глубокий графит, контрастный символ.
       return Container(
         width: size,
         height: size,
@@ -161,7 +161,11 @@ class FolderIcon extends StatelessWidget {
               : [],
         ),
         child: Center(
-          child: Icon(folderIconData(iconKey), size: size * 0.46, color: tint),
+          child: Icon(
+            folderIconData(iconKey),
+            size: size * 0.46,
+            color: _iconColor(scheme, tint, preset),
+          ),
         ),
       );
     }
@@ -186,7 +190,7 @@ class FolderIcon extends StatelessWidget {
           child: Icon(
             folderIconData(iconKey),
             size: size * 0.46,
-            color: tint.withValues(alpha: 0.92),
+            color: _iconColor(scheme, tint, preset),
           ),
         ),
       );
@@ -197,17 +201,28 @@ class FolderIcon extends StatelessWidget {
       height: size,
       decoration: ShapeDecoration(shape: shape, color: Colors.transparent),
       child: Center(
-        child: Icon(folderIconData(iconKey), size: size * 0.46, color: tint),
+        child: Icon(
+          folderIconData(iconKey),
+          size: size * 0.46,
+          color: _iconColor(scheme, tint, preset),
+        ),
       ),
     );
   }
 
   Color _iconColor(ColorScheme scheme, Color tint, int preset) {
-    if (preset == 1) return Colors.white;
-    if (preset == 2) return tint;
-    if (preset == 3) return tint.withValues(alpha: 0.92);
-    if (preset == 4) return tint;
-    return tint;
+    // Выбираем контрастный цвет иконки относительно фона плитки,
+    // чтобы иконка была видна на любом цвете папки (светлом и тёмном).
+    final luminance = tint.computeLuminance();
+    final isLight = luminance > 0.5;
+    final darkIcon = Colors.black87;
+    final lightIcon = Colors.white;
+
+    if (preset == 1) return lightIcon;
+    if (preset == 2) return lightIcon; // тёмный фон плитки
+    if (preset == 3) return isLight ? darkIcon : lightIcon;
+    if (preset == 4) return isLight ? darkIcon : lightIcon;
+    return isLight ? darkIcon : lightIcon; // пресет 0 (Glass) и по умолчанию
   }
 
   /// Анодированный алюминий: контур + гравированный символ с бликом.
