@@ -294,8 +294,70 @@ class CatalogScreenState extends State<CatalogScreen> {
     if (action == 'move') {
       await _moveProductToFolder(store, product);
     } else if (action == 'delete') {
-      await _deleteProductFromCatalog(store, product);
+      // Внутри папки — предлагаем choix: убрать из папки или удалить полностью.
+      if (_currentCategoryId != null) {
+        final folderAction = await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Удаление изделия'),
+            content: Text('Выберите действие для «${product.name}»:'),
+            contentPadding: const EdgeInsets.all(16),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, 'cancel'),
+                child: const Text('Отмена'),
+              ),
+              FilledButton.tonal(
+                onPressed: () =>
+                    Navigator.pop(dialogContext, 'remove_from_folder'),
+                child: const Text('Убрать из папки'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, 'delete_full'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.redAccent,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Удалить полностью'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
+        if (folderAction == 'remove_from_folder') {
+          await _removeProductFromFolder(store, product);
+        } else if (folderAction == 'delete_full') {
+          await _deleteProductFromCatalog(store, product);
+        }
+      } else {
+        // Вне папки (поиск, корень) — сразу полное удаление с подтверждением.
+        await _deleteProductFromCatalog(store, product);
+      }
     }
+  }
+
+  /// Убирает изделие только из текущей открытой папки.
+  /// Само изделие, калькуляция, фото и остальные привязки остаются в базе.
+  Future<void> _removeProductFromFolder(AppStore store, Product product) async {
+    final currentId = _currentCategoryId;
+    if (currentId == null) return;
+
+    final isPrimary = product.categoryId == currentId;
+    final isInCompat = product.compatibleCategoryIds.contains(currentId);
+    if (!isPrimary && !isInCompat) return;
+
+    final newCategoryId = isPrimary ? null : product.categoryId;
+    final newCompatIds = isInCompat
+        ? product.compatibleCategoryIds.where((id) => id != currentId).toList()
+        : product.compatibleCategoryIds;
+
+    await store.saveProduct(
+      product.copyWith(
+        categoryId: newCategoryId,
+        clearCategory: isPrimary,
+        compatibleCategoryIds: newCompatIds,
+      ),
+    );
   }
 
   /// Диалог выбора целевой папки. Исключает саму перемещаемую папку и всех
