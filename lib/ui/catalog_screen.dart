@@ -1603,9 +1603,36 @@ class _SelectorScreenState extends State<_SelectorScreen>
     _productAnimController.reset();
   }
 
+  // Нарезанные из коллажа 4x4 прозрачные PNG машин (assets/images/brands/).
+  // Ключ - нормализованное имя марки: lower-case без пробелов/пунктуации,
+  // поэтому «Dodge Challenger» и «MINI» находятся одинаково надёжно.
+  static const Map<String, String> _brandAssetByKey = {
+    'volkswagen': 'assets/images/brands/1_vw.png',
+    'audi': 'assets/images/brands/2_audi.png',
+    'skoda': 'assets/images/brands/3_skoda.png',
+    'seat': 'assets/images/brands/4_seat.png',
+    'porsche': 'assets/images/brands/5_porsche.png',
+    'bmw': 'assets/images/brands/6_bmw.png',
+    'mini': 'assets/images/brands/7_mini.png',
+    'mercedes': 'assets/images/brands/8_mercedes.png',
+    'renault': 'assets/images/brands/9_renault.png',
+    'peugeot': 'assets/images/brands/10_peugeot.png',
+    'hyundai': 'assets/images/brands/11_hyundai.png',
+    'kia': 'assets/images/brands/12_kia.png',
+    'tank': 'assets/images/brands/13_tank.png',
+    'geely': 'assets/images/brands/14_geely.png',
+    'lexus': 'assets/images/brands/15_lexus.png',
+    'dodgechallenger': 'assets/images/brands/16_dodge.png',
+    'dodge': 'assets/images/brands/16_dodge.png',
+  };
+
+  String _brandKey(String name) {
+    return name.toLowerCase().replaceAll(RegExp(r'[^0-9a-zа-я]'), '');
+  }
+
   String _brandSlug(String name) {
     final s = name.toLowerCase().replaceAll('ё', 'е');
-    return s.replaceAll(RegExp(r'[^0-9a-zа-я]+'), '_').replaceAll(RegExp(r'_+'), '_').trim().replaceAll('_', '');
+    return s.replaceAll(RegExp(r'[^0-9a-zа-я]+'), '_').replaceAll(RegExp(r'_+'), '_').trim();
   }
 
   String _modelSlug(String name) {
@@ -1614,6 +1641,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
   }
 
   String _getBrandAssetPath(String brandName) {
+    final mapped = _brandAssetByKey[_brandKey(brandName)];
+    if (mapped != null) return mapped;
     final slug = _brandSlug(brandName);
     return 'assets/brands/$slug.png';
   }
@@ -1627,9 +1656,19 @@ class _SelectorScreenState extends State<_SelectorScreen>
     final assetPath = _getBrandAssetPath(brand.name);
     final isSelected = _selectedBrand?.id == brand.id;
 
-    return Container(
-      width: double.infinity,
-      height: 80,
+    final isEgrPlaceholder = _brandKey(brand.name) == 'egr';
+
+    // Раньше у плитки марки не было обработчика нажатия (в отличие от
+    // моделей/двигателей на InkWell) - из-за этого тапы в «1. Марка»
+    // не срабатывали. Теперь плитка обрабатывает нажатие через InkWell.
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _onBrandTap(brand),
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: double.infinity,
+          height: 80,
       decoration: BoxDecoration(
         color: _SelectorColors.cardBg,
         borderRadius: BorderRadius.circular(16),
@@ -1645,13 +1684,17 @@ class _SelectorScreenState extends State<_SelectorScreen>
           children: [
             // Logo image
             Center(
-              child: Image.asset(
-                assetPath,
-                height: 48,
-                width: 80,
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => _buildBrandFallback(brand),
-              ),
+              // 17-я позиция EGR: аккуратная стандартная иконка-заглушка
+              // вместо отсутствующего PNG.
+              child: isEgrPlaceholder
+                  ? _buildBrandFallback(brand)
+                  : Image.asset(
+                      assetPath,
+                      height: 48,
+                      width: 80,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => _buildBrandFallback(brand),
+                    ),
             ),
             // Selection overlay
             if (isSelected)
@@ -1688,6 +1731,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
                 ),
               ),
           ],
+        ),
+      ),
         ),
       ),
     );
