@@ -207,7 +207,7 @@ class _CatalogStockPickerDialogState extends State<CatalogStockPickerDialog> {
                     )
                   : ListView.separated(
                       itemCount: entries.length,
-                      separatorBuilder: (_, __) => Divider(
+                      separatorBuilder: (_, _) => Divider(
                         height: 1,
                         color: scheme.outline.withValues(alpha: 0.15),
                       ),

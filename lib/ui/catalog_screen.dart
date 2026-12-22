@@ -120,6 +120,7 @@ class CatalogScreenState extends State<CatalogScreen> {
   /// Кнопка «Добавить изделие» внутри папки: выбор существующих позиций
   /// со склада (только привязка) или создание новой позиции вручную.
   Future<void> _addProductInFolder() async {
+    final store = context.read<AppStore>();
     final folderId = _currentCategoryId;
     if (folderId == null) {
       await _openEditor(store, null);
