@@ -41,6 +41,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/brands/
+    - assets/models/
     - assets/moy_sklad.db
     - assets/import_data/materials_import.json
     - assets/import_data/material_photos/

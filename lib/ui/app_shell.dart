@@ -110,6 +110,9 @@ class _NavDestination {
   const _NavDestination(this.label, this.icon, this.selectedIcon);
 }
 
+/// Бирюзовый цвет для активной вкладки «Каталог»
+const _kCatalogTeal = Color(0xFF1DE9B6);
+
 /// Горизонтально прокручиваемая нижняя навигационная панель.
 /// Стиль iOS: полупрозрачное «стекло» с размытием фона.
 class _BottomNavBar extends StatelessWidget {
@@ -163,6 +166,9 @@ class _BottomNavBar extends StatelessWidget {
                 children: List.generate(destinations.length, (i) {
                 final d = destinations[i];
                 final isSelected = i == selectedIndex;
+                // Вкладка "Каталог" (index 1) всегда бирюзовый при активном состоянии
+                final isCatalogTab = i == 1;
+                final activeColor = isCatalogTab ? _kCatalogTeal : Theme.of(context).colorScheme.primary;
                 return GestureDetector(
                   onTap: () => onTap(i),
                   child: Container(
@@ -180,7 +186,7 @@ class _BottomNavBar extends StatelessWidget {
                               : d.icon,
                           size: 22,
                           color: isSelected
-                              ? Theme.of(context).colorScheme.primary
+                              ? activeColor
                               : Theme.of(context).colorScheme.onSurface
                                     .withValues(alpha: 0.6),
                         ),
@@ -193,7 +199,7 @@ class _BottomNavBar extends StatelessWidget {
                                 ? FontWeight.w700
                                 : FontWeight.w500,
                             color: isSelected
-                                ? Theme.of(context).colorScheme.primary
+                                ? activeColor
                                 : Theme.of(context).colorScheme.onSurface
                                       .withValues(alpha: 0.6),
                           ),
