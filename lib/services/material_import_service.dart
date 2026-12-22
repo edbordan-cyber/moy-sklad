@@ -22,18 +22,58 @@ class MaterialImportService {
   static const _importPhotosDir = 'assets/import_data/material_photos';
 
   /// Проверяет, нужно ли выполнять импорт, и выполняет его при необходимости.
+  /// Всегда дополнительно восстанавливает недостающие фото материалов:
+  /// файлы копируются из ассетов во внутреннюю папку, пути в базе
+  /// приводятся к именам файлов — дубликаты позиций не создаются.
   Future<void> ensureImported(AppStore store) async {
     final prefs = await SharedPreferences.getInstance();
-    if (prefs.getBool(_importedFlagKey) == true) return;
 
-    // Если в базе уже есть материалы — считаем, что импорт не нужен
-    if (store.materials.isNotEmpty) {
-      await prefs.setBool(_importedFlagKey, true);
-      return;
+    if (prefs.getBool(_importedFlagKey) != true) {
+      // Если в базе уже есть материалы — считаем, что импорт не нужен
+      if (store.materials.isNotEmpty) {
+        await prefs.setBool(_importedFlagKey, true);
+      } else {
+        await _performImport(store);
+        await prefs.setBool(_importedFlagKey, true);
+        return;
+      }
     }
 
-    await _performImport(store);
-    await prefs.setBool(_importedFlagKey, true);
+    await restoreMissingPhotos(store);
+  }
+
+  /// Восстанавливает фото материалов из ассетов и чинит ссылки в базе.
+  /// Безопасно вызывать на каждом запуске: копируются только отсутствующие
+  /// файлы, существующие позиции и их данные не меняются.
+  Future<void> restoreMissingPhotos(AppStore store) async {
+    try {
+      // 1. Копируем недостающие файлы из ассетов во внутреннюю папку.
+      await _copyMaterialPhotos();
+
+      // 2. Приводим записи о фото к именам файлов внутри устройства.
+      var changed = false;
+      for (final material in store.materials) {
+        if (material.photos.isEmpty) continue;
+        final normalized = <String>[];
+        for (final raw in material.photos) {
+          final name = p.basename(raw.trim());
+          if (name.isEmpty || normalized.contains(name)) {
+            changed = true;
+            continue;
+          }
+          if (name != raw) changed = true;
+          normalized.add(name);
+        }
+        if (normalized.length != material.photos.length ||
+            normalized.join(',') != material.photos.join(',')) {
+          changed = true;
+          await store.saveMaterial(material.copyWith(photos: normalized));
+        }
+      }
+      if (changed) await store.reload();
+    } catch (e) {
+      print('Failed to restore material photos: $e');
+    }
   }
 
   /// Выполняет импорт материалов и категорий из JSON-ассета.

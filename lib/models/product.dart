@@ -149,7 +149,7 @@ class Product {
   /// Остаток готового запаса (пополняется производством и вручную).
   final double stock;
 
-  /// Минимальный порог готового запаса: при stock <= minStock — подсветка/тревога.
+  /// Минимальный порог готового запаса: при stock < minStock — подсветка/тревога.
   final double minStock;
 
   /// ID папок каталога, в которых отображается это изделие (для нескольких папок).
@@ -181,9 +181,9 @@ class Product {
     this.workItems = const [],
   });
 
-  /// Остаток изделия достиг минимального порога или ушёл в минус.
-  /// Учитывается только если minStock > 0.
-  bool get isLowFinished => minStock > 0 && stock <= minStock;
+  /// Изделие ниже минимального порога: строго stock < minStock.
+  /// Порог 0 (или отрицательный) означает «контроль не включён» — не подсвечиваем.
+  bool get isLowFinished => minStock > 0 && stock < minStock;
 
   List<String> get tagList => parseTags(compatibilityTags);
 

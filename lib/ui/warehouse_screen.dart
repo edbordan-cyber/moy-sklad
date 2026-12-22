@@ -707,7 +707,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   }
 
   int _getCriticalFinishedCount(AppStore store) {
-    return store.products.where((p) => p.minStock > 0 && p.stock <= p.minStock).length;
+    return store.products.where((p) => p.minStock > 0 && p.stock < p.minStock).length;
   }
 
   Widget _buildFinishedToolbar(AppStore store) {
@@ -883,7 +883,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
 
   Future<void> _checkLowFinished(AppStore store) async {
     final names = store.products
-        .where((p) => p.minStock > 0 && p.stock <= p.minStock)
+        .where((p) => p.minStock > 0 && p.stock < p.minStock)
         .map((p) => p.name)
         .toList();
     if (names.isEmpty) {
