@@ -183,12 +183,33 @@ class AppTheme {
         ? Color(settings.gradientEndColor!)
         : null;
     if (settings.backgroundGradient) {
+      final startColor = start ?? colors.gradientStart;
+      final endColor = end ?? colors.gradientEnd;
+      final midColor = settings.gradientMidColor != null
+          ? Color(settings.gradientMidColor!)
+          : colors.seed;
+      final useThree = settings.backgroundGradientColorCount >= 3;
+      final gradientColors = useThree
+          ? [startColor, midColor, endColor]
+          : [startColor, endColor];
+      final stops = useThree ? const [0.0, 0.5, 1.0] : null;
+      if (settings.backgroundGradientKind == 1) {
+        return BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment.center,
+            radius: 1.2,
+            colors: gradientColors,
+            stops: stops,
+          ),
+        );
+      }
       final (begin, finish) = gradientAlignment(settings.gradientDirection);
       return BoxDecoration(
         gradient: LinearGradient(
           begin: begin,
           end: finish,
-          colors: [start ?? colors.gradientStart, end ?? colors.gradientEnd],
+          colors: gradientColors,
+          stops: stops,
         ),
       );
     }
@@ -199,11 +220,14 @@ class AppTheme {
   static AppThemeKind kindFromIndex(int index) =>
       AppThemeKind.values[index % AppThemeKind.values.length];
 
-  /// Направления градиента: 0 — сверху вниз, 1 — слева направо, 2 — диагональ.
+  /// Направления градиента: 0 — сверху вниз, 1 — слева направо,
+  /// 2 — диагональ ↘, 3 — снизу вверх, 4 — диагональ ↙.
   static (Alignment, Alignment) gradientAlignment(int direction) =>
       switch (direction) {
         0 => (Alignment.topCenter, Alignment.bottomCenter),
         1 => (Alignment.centerLeft, Alignment.centerRight),
+        3 => (Alignment.bottomCenter, Alignment.topCenter),
+        4 => (Alignment.topRight, Alignment.bottomLeft),
         _ => (Alignment.topLeft, Alignment.bottomRight),
       };
 
@@ -227,6 +251,83 @@ class AppTheme {
             ? Color(endColor)
             : (accentColor != null ? Color(accentColor) : c.gradientEnd),
       ],
+    );
+  }
+
+  /// Декорация плиток папок/карточек по пользовательским настройкам.
+  /// Дефолты настроек (градиент выкл., прозрачность 1.0, тень 0) возвращают
+  /// ровно прежний вид: базовый цвет вызывающего с его исходной альфой.
+  static BoxDecoration tileDecoration({
+    required AppSettings settings,
+    required ColorScheme scheme,
+    required Color baseColor,
+    required Color fallbackBorderColor,
+    double borderWidth = 1,
+    BorderRadius borderRadius = const BorderRadius.all(
+      Radius.circular(16),
+    ),
+  }) {
+    final opacity = settings.cardOpacity.clamp(0.05, 1.0);
+    final useGradient =
+        settings.cardGradientEnabled &&
+        (settings.cardGradientStartColor != null ||
+            settings.cardGradientEndColor != null);
+    Gradient? gradient;
+    Color? solidColor;
+    if (useGradient) {
+      final (begin, finish) = gradientAlignment(settings.gradientDirection);
+      final startArgb =
+          settings.cardGradientStartColor ?? settings.surfaceColor;
+      final endArgb = settings.cardGradientEndColor ?? settings.accentColor;
+      gradient = LinearGradient(
+        begin: begin,
+        end: finish,
+        colors: [
+          Color(startArgb ?? baseColor.toARGB32()).withAlpha(
+            (opacity * 255).round().clamp(0, 255),
+          ),
+          Color(endArgb ?? scheme.primary.toARGB32()).withAlpha(
+            (opacity * 255).round().clamp(0, 255),
+          ),
+        ],
+      );
+    } else {
+      solidColor = baseColor.withAlpha(
+        (baseColor.a * opacity * 255).round().clamp(0, 255),
+      );
+    }
+    final intensity = settings.cardShadowIntensity.clamp(0.0, 2.0);
+    final glowColor = settings.accentColor != null
+        ? Color(settings.accentColor!)
+        : scheme.primary;
+    return BoxDecoration(
+      gradient: gradient,
+      color: solidColor,
+      borderRadius: borderRadius,
+      border: Border.all(
+        color: settings.cardBorderColor != null
+            ? Color(settings.cardBorderColor!)
+            : fallbackBorderColor,
+        width: borderWidth,
+      ),
+      boxShadow: intensity <= 0
+          ? null
+          : [
+              BoxShadow(
+                color: Colors.black.withValues(
+                  alpha: (0.25 * intensity).clamp(0.0, 0.6),
+                ),
+                blurRadius: 12 * intensity,
+                offset: Offset(0, 4 * intensity),
+              ),
+              BoxShadow(
+                color: glowColor.withValues(
+                  alpha: (0.16 * intensity).clamp(0.0, 0.35),
+                ),
+                blurRadius: 18 * intensity,
+                spreadRadius: -4,
+              ),
+            ],
     );
   }
 

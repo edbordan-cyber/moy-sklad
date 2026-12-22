@@ -1048,6 +1048,13 @@ class AppDatabase {
       gradientEndColor: values['gradient_end'] == null
           ? null
           : int.tryParse(values['gradient_end']!),
+      gradientMidColor: values['gradient_mid'] == null
+          ? null
+          : int.tryParse(values['gradient_mid']!),
+      backgroundGradientKind:
+          int.tryParse(values['gradient_kind'] ?? '') ?? 0,
+      backgroundGradientColorCount:
+          int.tryParse(values['gradient_colors'] ?? '') ?? 2,
       catalogViewMode: int.tryParse(values['catalog_view'] ?? '') ?? 0,
       historyAutoRefresh: values['history_auto'] == null
           ? true
@@ -1075,6 +1082,19 @@ class AppDatabase {
       textSecondaryColor: values['text_secondary_color'] == null
           ? null
           : int.tryParse(values['text_secondary_color']!),
+      cardGradientEnabled: values['card_gradient'] == '1',
+      cardGradientStartColor: values['card_gradient_start'] == null
+          ? null
+          : int.tryParse(values['card_gradient_start']!),
+      cardGradientEndColor: values['card_gradient_end'] == null
+          ? null
+          : int.tryParse(values['card_gradient_end']!),
+      cardBorderColor: values['card_border'] == null
+          ? null
+          : int.tryParse(values['card_border']!),
+      cardOpacity: double.tryParse(values['card_opacity'] ?? '') ?? 1.0,
+      cardShadowIntensity:
+          double.tryParse(values['card_shadow'] ?? '') ?? 0.0,
       snowEnabled: values['snow_enabled'] == '1',
       snowCount: double.tryParse(values['snow_count'] ?? '') ?? 60,
       snowSize: double.tryParse(values['snow_size'] ?? '') ?? 4.0,
@@ -1211,6 +1231,44 @@ class AppDatabase {
         settings.textSecondaryColor!.toString(),
       );
     }
+    if (settings.gradientMidColor == null) {
+      await remove('gradient_mid');
+    } else {
+      await set('gradient_mid', settings.gradientMidColor!.toString());
+    }
+    await set('gradient_kind', settings.backgroundGradientKind.toString());
+    await set(
+      'gradient_colors',
+      settings.backgroundGradientColorCount.toString(),
+    );
+    if (settings.cardGradientEnabled) {
+      await set('card_gradient', '1');
+    } else {
+      await remove('card_gradient');
+    }
+    if (settings.cardGradientStartColor == null) {
+      await remove('card_gradient_start');
+    } else {
+      await set(
+        'card_gradient_start',
+        settings.cardGradientStartColor!.toString(),
+      );
+    }
+    if (settings.cardGradientEndColor == null) {
+      await remove('card_gradient_end');
+    } else {
+      await set(
+        'card_gradient_end',
+        settings.cardGradientEndColor!.toString(),
+      );
+    }
+    if (settings.cardBorderColor == null) {
+      await remove('card_border');
+    } else {
+      await set('card_border', settings.cardBorderColor!.toString());
+    }
+    await set('card_opacity', settings.cardOpacity.toString());
+    await set('card_shadow', settings.cardShadowIntensity.toString());
   }
 
   /// Запись/удаление настроек интерфейса и рендеринга.

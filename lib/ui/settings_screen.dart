@@ -419,6 +419,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final effEnd = settings.gradientEndColor != null
             ? Color(settings.gradientEndColor!)
             : currentTheme.gradientEnd;
+        final effMid = settings.gradientMidColor != null
+            ? Color(settings.gradientMidColor!)
+            : scheme.primary;
         final contrastBg = _effectiveBackground(currentTheme, settings);
         final cardColor = settings.surfaceColor != null
             ? Color(settings.surfaceColor!)
@@ -559,15 +562,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             color: scheme.outline.withValues(alpha: 0.35),
                           ),
                           gradient: backgroundGradientOn
-                              ? LinearGradient(
-                                  begin: AppTheme.gradientAlignment(
-                                    settings.gradientDirection,
-                                  ).$1,
-                                  end: AppTheme.gradientAlignment(
-                                    settings.gradientDirection,
-                                  ).$2,
-                                  colors: [effStart, effEnd],
-                                )
+                              ? (settings.backgroundGradientKind == 1
+                                    ? RadialGradient(
+                                        center: Alignment.center,
+                                        radius: 1.2,
+                                        colors:
+                                            settings.backgroundGradientColorCount >=
+                                                3
+                                            ? [effStart, effMid, effEnd]
+                                            : [effStart, effEnd],
+                                        stops:
+                                            settings.backgroundGradientColorCount >=
+                                                3
+                                            ? const [0.0, 0.5, 1.0]
+                                            : null,
+                                      )
+                                    : LinearGradient(
+                                        begin: AppTheme.gradientAlignment(
+                                          settings.gradientDirection,
+                                        ).$1,
+                                        end: AppTheme.gradientAlignment(
+                                          settings.gradientDirection,
+                                        ).$2,
+                                        colors:
+                                            settings.backgroundGradientColorCount >=
+                                                3
+                                            ? [effStart, effMid, effEnd]
+                                            : [effStart, effEnd],
+                                        stops:
+                                            settings.backgroundGradientColorCount >=
+                                                3
+                                            ? const [0.0, 0.5, 1.0]
+                                            : null,
+                                      ))
                               : null,
                           color: backgroundGradientOn ? null : contrastBg,
                         ),
@@ -703,18 +730,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           segments: const [
                             ButtonSegment(
                               value: 0,
-                              label: Text('Сверху вниз'),
+                              label: Text('Вниз'),
                               icon: Icon(Icons.arrow_downward, size: 16),
                             ),
                             ButtonSegment(
                               value: 1,
-                              label: Text('Слева направо'),
+                              label: Text('Вправо'),
                               icon: Icon(Icons.arrow_forward, size: 16),
                             ),
                             ButtonSegment(
+                              value: 3,
+                              label: Text('Вверх'),
+                              icon: Icon(Icons.arrow_upward, size: 16),
+                            ),
+                            ButtonSegment(
                               value: 2,
-                              label: Text('Диагональ'),
+                              label: Text('Диаг. ↘'),
                               icon: Icon(Icons.south_east, size: 16),
+                            ),
+                            ButtonSegment(
+                              value: 4,
+                              label: Text('Диаг. ↙'),
+                              icon: Icon(Icons.south_west, size: 16),
                             ),
                           ],
                           selected: {settings.gradientDirection},
@@ -723,6 +760,64 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             await store.updateSettings(
                               settings.copyWith(
                                 gradientDirection: values.first,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: SegmentedButton<int>(
+                          segments: const [
+                            ButtonSegment(
+                              value: 0,
+                              label: Text('Линейный'),
+                              icon: Icon(Icons.linear_scale, size: 16),
+                            ),
+                            ButtonSegment(
+                              value: 1,
+                              label: Text('Радиальный'),
+                              icon: Icon(Icons.circle_outlined, size: 16),
+                            ),
+                          ],
+                          selected: {settings.backgroundGradientKind},
+                          onSelectionChanged: (values) async {
+                            if (values.isEmpty) return;
+                            await store.updateSettings(
+                              settings.copyWith(
+                                backgroundGradientKind: values.first,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: SegmentedButton<int>(
+                          segments: const [
+                            ButtonSegment(
+                              value: 2,
+                              label: Text('2 цвета'),
+                              icon: Icon(Icons.gradient, size: 16),
+                            ),
+                            ButtonSegment(
+                              value: 3,
+                              label: Text('3 цвета'),
+                              icon: Icon(Icons.palette_outlined, size: 16),
+                            ),
+                          ],
+                          selected: {
+                            settings.backgroundGradientColorCount >= 3
+                                ? 3
+                                : 2,
+                          },
+                          onSelectionChanged: (values) async {
+                            if (values.isEmpty) return;
+                            final count = values.first;
+                            await store.updateSettings(
+                              settings.copyWith(
+                                backgroundGradientColorCount: count,
+                                clearGradientMidColor: count < 3,
                               ),
                             );
                           },
@@ -752,8 +847,143 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           settings.copyWith(gradientEndColor: argb),
                         ),
                       ),
+                    if (settings.backgroundGradient &&
+                        settings.backgroundGradientColorCount >= 3)
+                      _colorBlock(
+                        label: 'Цвет фона В (середина)',
+                        subtitle: 'Третий цвет градиента фона',
+                        value: settings.gradientMidColor,
+                        fallback: scheme.primary,
+                        onPick: (argb) => store.updateSettings(
+                          settings.copyWith(gradientMidColor: argb),
+                        ),
+                        onClear: () => store.updateSettings(
+                          settings.copyWith(clearGradientMidColor: true),
+                        ),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          ActionChip(
+                            avatar: Container(
+                              width: 18,
+                              height: 18,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Color(0xFF0F2027),
+                                    Color(0xFF203A43),
+                                    Color(0xFF2C5364),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            label: const Text('Тёмная волна'),
+                            onPressed: () => store.updateSettings(
+                              settings.copyWith(
+                                backgroundGradient: true,
+                                backgroundGradientKind: 0,
+                                backgroundGradientColorCount: 3,
+                                gradientDirection: 2,
+                                gradientStartColor: 0xFF0F2027,
+                                gradientMidColor: 0xFF203A43,
+                                gradientEndColor: 0xFF2C5364,
+                              ),
+                            ),
+                          ),
+                          ActionChip(
+                            avatar: Container(
+                              width: 18,
+                              height: 18,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Color(0xFFFF8008),
+                                    Color(0xFFFFC837),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            label: const Text('Закат'),
+                            onPressed: () => store.updateSettings(
+                              settings.copyWith(
+                                backgroundGradient: true,
+                                backgroundGradientKind: 0,
+                                backgroundGradientColorCount: 2,
+                                gradientDirection: 2,
+                                gradientStartColor: 0xFFFF8008,
+                                clearGradientMidColor: true,
+                                gradientEndColor: 0xFFFFC837,
+                              ),
+                            ),
+                          ),
+                          ActionChip(
+                            avatar: Container(
+                              width: 18,
+                              height: 18,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: RadialGradient(
+                                  colors: [
+                                    Color(0xFF0F172A),
+                                    Color(0xFF06B6D4),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            label: const Text('Океан'),
+                            onPressed: () => store.updateSettings(
+                              settings.copyWith(
+                                backgroundGradient: true,
+                                backgroundGradientKind: 1,
+                                backgroundGradientColorCount: 2,
+                                gradientStartColor: 0xFF0F172A,
+                                clearGradientMidColor: true,
+                                gradientEndColor: 0xFF06B6D4,
+                              ),
+                            ),
+                          ),
+                          ActionChip(
+                            avatar: Container(
+                              width: 18,
+                              height: 18,
+                              decoration: const BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Color(0xFF41295A),
+                                    Color(0xFF8E2DE2),
+                                    Color(0xFFFF6A88),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            label: const Text('Фиолет'),
+                            onPressed: () => store.updateSettings(
+                              settings.copyWith(
+                                backgroundGradient: true,
+                                backgroundGradientKind: 0,
+                                backgroundGradientColorCount: 3,
+                                gradientDirection: 0,
+                                gradientStartColor: 0xFF41295A,
+                                gradientMidColor: 0xFF8E2DE2,
+                                gradientEndColor: 0xFFFF6A88,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                     if (settings.gradientStartColor != null ||
-                        settings.gradientEndColor != null)
+                        settings.gradientEndColor != null ||
+                        settings.gradientMidColor != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                         child: Align(
@@ -835,6 +1065,128 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       contrastAgainst: contrastBg,
                     ),
                     const Divider(height: 1),
+                    const ListTile(
+                      leading: Icon(Icons.view_module_outlined),
+                      title: Text('Плитки папок и карточек'),
+                      subtitle: Text(
+                        'Собственный градиент, прозрачность (стекло), '
+                        'обводка и тень для карточек каталога',
+                      ),
+                    ),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.gradient_outlined),
+                      title: const Text('Градиент плиток'),
+                      subtitle: const Text(
+                        'Начало и конец задаются ниже (направление — как у фона)',
+                      ),
+                      value: settings.cardGradientEnabled,
+                      onChanged: (value) async {
+                        await store.updateSettings(
+                          settings.copyWith(cardGradientEnabled: value),
+                        );
+                      },
+                    ),
+                    _colorBlock(
+                      label: 'Градиент плиток: начало',
+                      subtitle: 'Первый цвет плиток папок и карточек',
+                      value: settings.cardGradientStartColor,
+                      fallback: scheme.primary,
+                      onPick: (argb) => store.updateSettings(
+                        settings.copyWith(
+                          cardGradientEnabled: true,
+                          cardGradientStartColor: argb,
+                        ),
+                      ),
+                      onClear: () => store.updateSettings(
+                        settings.copyWith(clearCardGradientStartColor: true),
+                      ),
+                    ),
+                    _colorBlock(
+                      label: 'Градиент плиток: конец',
+                      subtitle: 'Второй цвет плиток папок и карточек',
+                      value: settings.cardGradientEndColor,
+                      fallback: scheme.secondary,
+                      onPick: (argb) => store.updateSettings(
+                        settings.copyWith(
+                          cardGradientEnabled: true,
+                          cardGradientEndColor: argb,
+                        ),
+                      ),
+                      onClear: () => store.updateSettings(
+                        settings.copyWith(clearCardGradientEndColor: true),
+                      ),
+                    ),
+                    _colorBlock(
+                      label: 'Обводка плиток',
+                      subtitle: 'Цвет рамки папок и карточек',
+                      value: settings.cardBorderColor,
+                      fallback: scheme.outline,
+                      onPick: (argb) => store.updateSettings(
+                        settings.copyWith(cardBorderColor: argb),
+                      ),
+                      onClear: () => store.updateSettings(
+                        settings.copyWith(clearCardBorderColor: true),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text('Прозрачность плиток (стекло)'),
+                          ),
+                          Text(
+                            '${(settings.cardOpacity.clamp(0.3, 1.0) * 100).round()}%',
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                      child: Slider(
+                        value: settings.cardOpacity.clamp(0.3, 1.0),
+                        min: 0.3,
+                        max: 1.0,
+                        divisions: 7,
+                        label:
+                            '${(settings.cardOpacity.clamp(0.3, 1.0) * 100).round()}%',
+                        onChanged: (v) {
+                          store.updateSettings(
+                            settings.copyWith(cardOpacity: v),
+                          );
+                        },
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text('Тень и свечение плиток'),
+                          ),
+                          Text(
+                            '${settings.cardShadowIntensity.clamp(0.0, 2.0).toStringAsFixed(1)}×',
+                          ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+                      child: Slider(
+                        value: settings.cardShadowIntensity.clamp(0.0, 2.0),
+                        min: 0.0,
+                        max: 2.0,
+                        divisions: 8,
+                        label:
+                            '${settings.cardShadowIntensity.clamp(0.0, 2.0).toStringAsFixed(1)}×',
+                        onChanged: (v) {
+                          store.updateSettings(
+                            settings.copyWith(cardShadowIntensity: v),
+                          );
+                        },
+                      ),
+                    ),
+                    const Divider(height: 1),
                     // Сброс всех настроек темы
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -867,6 +1219,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   clearButtonColor: true,
                                   clearTextColor: true,
                                   clearTextSecondaryColor: true,
+                                  backgroundGradientKind: 0,
+                                  backgroundGradientColorCount: 2,
+                                  cardGradientEnabled: false,
+                                  clearCardGradientStartColor: true,
+                                  clearCardGradientEndColor: true,
+                                  clearCardBorderColor: true,
+                                  cardOpacity: 1.0,
+                                  cardShadowIntensity: 0.0,
                                 ),
                               );
                             },

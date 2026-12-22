@@ -38,6 +38,16 @@ class AppSettings {
   final int? gradientStartColor;
   final int? gradientEndColor;
 
+  /// Средний (третий) цвет градиента фона (ARGB), используется при
+  /// backgroundGradientColorCount == 3. null — акцентный цвет темы.
+  final int? gradientMidColor;
+
+  /// Тип градиента фона: 0 — линейный, 1 — радиальный.
+  final int backgroundGradientKind;
+
+  /// Число цветов градиента фона: 2 или 3.
+  final int backgroundGradientColorCount;
+
   /// Отображение каталога: 0 — плитка (карточки), 1 — список (компактные строки).
   final int catalogViewMode;
 
@@ -90,6 +100,25 @@ class AppSettings {
   /// Второстепенный цвет текста (ARGB). null — цвет темы.
   final int? textSecondaryColor;
 
+  // ---------------------------------------------------------- плитки папок/карточек
+
+  /// Собственный градиент плиток папок и карточек каталога.
+  final bool cardGradientEnabled;
+
+  /// Цвета градиента плиток (ARGB). null — цвет темы/карточки.
+  final int? cardGradientStartColor;
+  final int? cardGradientEndColor;
+
+  /// Цвет обводки плиток (ARGB). null — контур темы.
+  final int? cardBorderColor;
+
+  /// Прозрачность плиток (0.3..1.0): эффект стекла поверх фона экранов.
+  /// 1.0 — как раньше (альфа базовой поверхности не меняется).
+  final double cardOpacity;
+
+  /// Интенсивность тени/свечения плиток (0..2). 0 — без тени, как раньше.
+  final double cardShadowIntensity;
+
   // ---------------------------------------------------------------- снегопад
 
   /// Анимация падающих снежинок поверх экранов приложения.
@@ -113,6 +142,9 @@ class AppSettings {
     this.gradientDirection = 2,
     this.gradientStartColor,
     this.gradientEndColor,
+    this.gradientMidColor,
+    this.backgroundGradientKind = 0,
+    this.backgroundGradientColorCount = 2,
     this.catalogViewMode = 0,
     this.catalogFilter = 0,
     this.catalogSort = 0,
@@ -129,6 +161,12 @@ class AppSettings {
     this.buttonColor,
     this.textColor,
     this.textSecondaryColor,
+    this.cardGradientEnabled = false,
+    this.cardGradientStartColor,
+    this.cardGradientEndColor,
+    this.cardBorderColor,
+    this.cardOpacity = 1.0,
+    this.cardShadowIntensity = 0.0,
     this.snowEnabled = false,
     this.snowCount = 60,
     this.snowSize = 4.0,
@@ -148,6 +186,10 @@ class AppSettings {
     int? gradientDirection,
     int? gradientStartColor,
     int? gradientEndColor,
+    int? gradientMidColor,
+    bool clearGradientMidColor = false,
+    int? backgroundGradientKind,
+    int? backgroundGradientColorCount,
     bool clearGradientColors = false,
     int? catalogViewMode,
     int? catalogFilter,
@@ -169,6 +211,15 @@ class AppSettings {
     bool clearButtonColor = false,
     bool clearTextColor = false,
     bool clearTextSecondaryColor = false,
+    bool? cardGradientEnabled,
+    int? cardGradientStartColor,
+    int? cardGradientEndColor,
+    int? cardBorderColor,
+    bool clearCardGradientStartColor = false,
+    bool clearCardGradientEndColor = false,
+    bool clearCardBorderColor = false,
+    double? cardOpacity,
+    double? cardShadowIntensity,
     bool? snowEnabled,
     double? snowCount,
     double? snowSize,
@@ -188,6 +239,13 @@ class AppSettings {
     gradientEndColor: clearGradientColors
         ? null
         : (gradientEndColor ?? this.gradientEndColor),
+    gradientMidColor: clearGradientColors || clearGradientMidColor
+        ? null
+        : (gradientMidColor ?? this.gradientMidColor),
+    backgroundGradientKind:
+        backgroundGradientKind ?? this.backgroundGradientKind,
+    backgroundGradientColorCount:
+        backgroundGradientColorCount ?? this.backgroundGradientColorCount,
     catalogViewMode: catalogViewMode ?? this.catalogViewMode,
     catalogFilter: catalogFilter ?? this.catalogFilter,
     catalogSort: catalogSort ?? this.catalogSort,
@@ -206,6 +264,19 @@ class AppSettings {
     textSecondaryColor: clearTextSecondaryColor
         ? null
         : (textSecondaryColor ?? this.textSecondaryColor),
+    cardGradientEnabled: cardGradientEnabled ?? this.cardGradientEnabled,
+    cardGradientStartColor: clearCardGradientStartColor
+        ? null
+        : (cardGradientStartColor ?? this.cardGradientStartColor),
+    cardGradientEndColor: clearCardGradientEndColor
+        ? null
+        : (cardGradientEndColor ?? this.cardGradientEndColor),
+    cardBorderColor: clearCardBorderColor
+        ? null
+        : (cardBorderColor ?? this.cardBorderColor),
+    cardOpacity: cardOpacity ?? this.cardOpacity,
+    cardShadowIntensity:
+        cardShadowIntensity ?? this.cardShadowIntensity,
     snowEnabled: snowEnabled ?? this.snowEnabled,
     snowCount: snowCount ?? this.snowCount,
     snowSize: snowSize ?? this.snowSize,
@@ -215,7 +286,9 @@ class AppSettings {
 
   /// Есть ли пользовательская настройка градиента.
   bool get hasCustomGradient =>
-      gradientStartColor != null || gradientEndColor != null;
+      gradientStartColor != null ||
+      gradientEndColor != null ||
+      gradientMidColor != null;
 
   /// Эффективные значения с учётом «Строгого режима».
   /// В строгом режиме выключены blur, тени, блики и объём иконок.

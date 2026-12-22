@@ -6,6 +6,7 @@ import '../data/app_store.dart';
 import '../models/product.dart';
 import '../models/product_category.dart';
 import '../services/photo_service.dart';
+import '../theme.dart';
 import '../utils.dart';
 import 'catalog_stock_picker_dialog.dart';
 import 'folder_icon.dart';
@@ -26,6 +27,26 @@ ButtonStyle catalogActionButtonStyle(BuildContext context) {
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
     textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+  );
+}
+
+/// Декорация плиток каталога по настройкам пользователя (Настройки →
+/// Редактор тем → «Плитки папок и карточек»). При дефолтных настройках
+/// совпадает с прежним видом карточек.
+BoxDecoration catalogTileDecoration(
+  BuildContext context, {
+  required Color baseColor,
+  required Color borderColor,
+  double borderWidth = 1,
+  BorderRadius borderRadius = const BorderRadius.all(Radius.circular(16)),
+}) {
+  return AppTheme.tileDecoration(
+    settings: context.read<AppStore>().settings,
+    scheme: Theme.of(context).colorScheme,
+    baseColor: baseColor,
+    fallbackBorderColor: borderColor,
+    borderWidth: borderWidth,
+    borderRadius: borderRadius,
   );
 }
 
@@ -195,6 +216,30 @@ class CatalogScreenState extends State<CatalogScreen> {
           children: [
             ListTile(
               leading: const Icon(
+                Icons.edit_outlined,
+                color: Colors.lightBlueAccent,
+              ),
+              title: const Text('Редактировать'),
+              onTap: () => Navigator.pop(dialogContext, 'edit'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.arrow_upward,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Выше'),
+              onTap: () => Navigator.pop(dialogContext, 'up'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.arrow_downward,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Ниже'),
+              onTap: () => Navigator.pop(dialogContext, 'down'),
+            ),
+            ListTile(
+              leading: const Icon(
                 Icons.drive_file_move_outlined,
                 color: Colors.greenAccent,
               ),
@@ -223,7 +268,13 @@ class CatalogScreenState extends State<CatalogScreen> {
       ),
     );
     if (!mounted) return;
-    if (action == 'move') {
+    if (action == 'edit') {
+      await showProductCategoryForm(context, store, category: cat);
+    } else if (action == 'up') {
+      await store.moveProductCategory(cat.id, -1);
+    } else if (action == 'down') {
+      await store.moveProductCategory(cat.id, 1);
+    } else if (action == 'move') {
       await _moveCategoryToFolder(store, cat);
     } else if (action == 'delete') {
       await _deleteFolder(store, cat);
@@ -584,6 +635,30 @@ class CatalogScreenState extends State<CatalogScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 100),
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _addFolderHere(store),
+                  icon: const Icon(Icons.create_new_folder_outlined),
+                  label: const Text('Добавить папку'),
+                  style: catalogActionButtonStyle(context),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _addProductInFolder,
+                  icon: const Icon(Icons.add_circle_outline),
+                  label: const Text('Добавить изделие'),
+                  style: catalogActionButtonStyle(context),
+                ),
+              ),
+            ],
+          ),
+        ),
         if (categories.isNotEmpty) ...[
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -656,6 +731,30 @@ class CatalogScreenState extends State<CatalogScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 100),
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _addFolderHere(store),
+                        icon: const Icon(Icons.create_new_folder_outlined),
+                        label: const Text('Добавить подпапку'),
+                        style: catalogActionButtonStyle(context),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _addProductInFolder,
+                        icon: const Icon(Icons.add_circle_outline),
+                        label: const Text('Добавить изделие'),
+                        style: catalogActionButtonStyle(context),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               if (subCategories.isNotEmpty) ...[
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -1025,16 +1124,17 @@ class _FolderCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final photo = category.photo;
     final hasPhoto = photo != null && photo.isNotEmpty;
+    final titleColorOverride = context.read<AppStore>().settings.textColor;
 
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: scheme.outline.withValues(alpha: 0.2)),
-          color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        decoration: catalogTileDecoration(
+          context,
+          baseColor: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+          borderColor: scheme.outline.withValues(alpha: 0.2),
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(16),
@@ -1091,11 +1191,13 @@ class _FolderCard extends StatelessWidget {
                 bottom: 12,
                 child: Text(
                   category.name,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
-                    shadows: [
+                    color: titleColorOverride != null
+                        ? Color(titleColorOverride)
+                        : Colors.white,
+                    shadows: const [
                       Shadow(
                         blurRadius: 4,
                         color: Colors.black54,
@@ -1140,17 +1242,15 @@ class _ProductCard extends StatelessWidget {
       onLongPress: onLongPress,
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isLow
-                ? scheme.error.withValues(alpha: 0.7)
-                : scheme.outline.withValues(alpha: 0.2),
-            width: isLow ? 2 : 1,
-          ),
-          color: isLow
+        decoration: catalogTileDecoration(
+          context,
+          baseColor: isLow
               ? scheme.errorContainer.withValues(alpha: 0.15)
               : scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+          borderColor: isLow
+              ? scheme.error.withValues(alpha: 0.7)
+              : scheme.outline.withValues(alpha: 0.2),
+          borderWidth: isLow ? 2 : 1,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1279,17 +1379,16 @@ class _ProductCompactCard extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: isLow
-                ? scheme.error.withValues(alpha: 0.7)
-                : scheme.outline.withValues(alpha: 0.2),
-            width: isLow ? 2 : 1,
-          ),
-          color: isLow
+        decoration: catalogTileDecoration(
+          context,
+          baseColor: isLow
               ? scheme.errorContainer.withValues(alpha: 0.15)
               : scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+          borderColor: isLow
+              ? scheme.error.withValues(alpha: 0.7)
+              : scheme.outline.withValues(alpha: 0.2),
+          borderWidth: isLow ? 2 : 1,
+          borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
           children: [
@@ -1652,11 +1751,178 @@ class _SelectorScreenState extends State<_SelectorScreen>
     return 'assets/models/$slug.webp';
   }
 
+  // Long-press меню папки марки в селекторе: те же действия, что у папок
+  // в обычном каталоге (редактировать / добавить / выше / ниже / переместить
+  // / удалить). Тап по-прежнему выбирает марку через _onBrandTap.
+  Future<void> _showBrandFolderMenu(ProductCategory brand) async {
+    HapticFeedback.mediumImpact();
+    final store = widget.store;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('«${brand.name}»'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.edit_outlined,
+                color: Colors.lightBlueAccent,
+              ),
+              title: const Text('Редактировать'),
+              onTap: () => Navigator.pop(dialogContext, 'edit'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.create_new_folder_outlined,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Добавить подпапку'),
+              onTap: () => Navigator.pop(dialogContext, 'add'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.arrow_upward,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Выше'),
+              onTap: () => Navigator.pop(dialogContext, 'up'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.arrow_downward,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Ниже'),
+              onTap: () => Navigator.pop(dialogContext, 'down'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.drive_file_move_outlined,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Переместить'),
+              onTap: () => Navigator.pop(dialogContext, 'move'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.redAccent,
+              ),
+              title: const Text(
+                'Удалить',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+              onTap: () => Navigator.pop(dialogContext, 'delete'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Отмена'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'edit':
+        await showProductCategoryForm(context, store, category: brand);
+      case 'add':
+        await showProductCategoryForm(context, store, parentId: brand.id);
+      case 'up':
+        await store.moveProductCategory(brand.id, -1);
+      case 'down':
+        await store.moveProductCategory(brand.id, 1);
+      case 'move':
+        await _moveBrandToFolder(brand);
+      case 'delete':
+        await _deleteBrandFolder(brand);
+    }
+  }
+
+  Future<void> _moveBrandToFolder(ProductCategory brand) async {
+    final store = widget.store;
+    final excluded = store.productCategoryDescendantIds(brand.id)..add(brand.id);
+    final available = store.productCategories
+        .where((c) => !excluded.contains(c.id))
+        .toList();
+    if (!mounted) return;
+    final newParent = await showDialog<ProductCategory?>(
+      context: context,
+      builder: (_) => SimpleDialog(
+        title: const Text('Куда переместить марку?'),
+        children: [
+          ListTile(
+            leading: const Icon(Icons.folder_outlined),
+            title: const Text('В корень каталога'),
+            onTap: () => Navigator.pop(context, null),
+          ),
+          ...available.map(
+            (c) => ListTile(
+              leading: FolderIcon(
+                iconKey: c.icon,
+                colorValue: c.colorValue,
+                settings: store.settings,
+                size: 20,
+              ),
+              title: Text(c.name),
+              onTap: () => Navigator.pop(context, c),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    await store.moveProductCategoryToParent(brand.id, newParent?.id);
+    if (_selectedBrand?.id == brand.id && mounted) {
+      setState(() => _selectedBrand = store.productCategoryById(brand.id));
+    }
+  }
+
+  Future<void> _deleteBrandFolder(ProductCategory brand) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Удалить папку?'),
+        content: Text(
+          'Папка «${brand.name}» и все её подпапки будут удалены. '
+          'Изделия останутся, но станут «без папки».',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+    final wasSelected = _selectedBrand?.id == brand.id;
+    await widget.store.deleteProductCategory(brand.id);
+    if (wasSelected && mounted) {
+      setState(() {
+        _selectedBrand = null;
+        _selectedModel = null;
+        _selectedEngine = null;
+        _engineNote = null;
+        _productsForEngine = [];
+        _selectedProduct = null;
+      });
+    }
+  }
+
   Widget _buildBrandLogo(ProductCategory brand) {
     final assetPath = _getBrandAssetPath(brand.name);
     final isSelected = _selectedBrand?.id == brand.id;
 
     final isEgrPlaceholder = _brandKey(brand.name) == 'egr';
+    final brandTextColor = widget.store.settings.textColor;
 
     // Раньше у плитки марки не было обработчика нажатия (в отличие от
     // моделей/двигателей на InkWell) - из-за этого тапы в «1. Марка»
@@ -1665,18 +1931,19 @@ class _SelectorScreenState extends State<_SelectorScreen>
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _onBrandTap(brand),
+        onLongPress: () => _showBrandFolderMenu(brand),
         borderRadius: BorderRadius.circular(16),
         child: Container(
           width: double.infinity,
           height: 80,
-      decoration: BoxDecoration(
-        color: _SelectorColors.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isSelected ? _SelectorColors.accent : _SelectorColors.cardBorder,
-          width: isSelected ? 2.5 : 1.5,
-        ),
-      ),
+          decoration: catalogTileDecoration(
+            context,
+            baseColor: _SelectorColors.cardBg,
+            borderColor: isSelected
+                ? _SelectorColors.accent
+                : _SelectorColors.cardBorder,
+            borderWidth: isSelected ? 2.5 : 1.5,
+          ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: Stack(
@@ -1685,15 +1952,39 @@ class _SelectorScreenState extends State<_SelectorScreen>
             // Logo image
             Center(
               // 17-я позиция EGR: аккуратная стандартная иконка-заглушка
-              // вместо отсутствующего PNG.
+              // вместо отсутствующего PNG. У остальных марок PNG - только
+              // картинка, название марки всегда подписано под ней.
               child: isEgrPlaceholder
                   ? _buildBrandFallback(brand)
-                  : Image.asset(
-                      assetPath,
-                      height: 48,
-                      width: 80,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => _buildBrandFallback(brand),
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Image.asset(
+                          assetPath,
+                          height: 44,
+                          width: 80,
+                          fit: BoxFit.contain,
+                          errorBuilder: (_, __, ___) =>
+                              _buildBrandFallback(brand),
+                        ),
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            brand.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: brandTextColor != null
+                                  ? Color(brandTextColor)
+                                  : _SelectorColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
             ),
             // Selection overlay
@@ -1776,13 +2067,13 @@ class _SelectorScreenState extends State<_SelectorScreen>
           borderRadius: BorderRadius.circular(16),
           child: Container(
             padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: _SelectorColors.cardBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isSelected ? _SelectorColors.accent : _SelectorColors.cardBorder,
-                width: isSelected ? 2.5 : 1.5,
-              ),
+            decoration: catalogTileDecoration(
+              context,
+              baseColor: _SelectorColors.cardBg,
+              borderColor: isSelected
+                  ? _SelectorColors.accent
+                  : _SelectorColors.cardBorder,
+              borderWidth: isSelected ? 2.5 : 1.5,
             ),
             child: Row(
               children: [
@@ -1911,13 +2202,14 @@ class _SelectorScreenState extends State<_SelectorScreen>
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: _SelectorColors.cardBg,
+          decoration: catalogTileDecoration(
+            context,
+            baseColor: _SelectorColors.cardBg,
+            borderColor: isSelected
+                ? _SelectorColors.accent
+                : _SelectorColors.cardBorder,
+            borderWidth: isSelected ? 2 : 1,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected ? _SelectorColors.accent : _SelectorColors.cardBorder,
-              width: isSelected ? 2 : 1,
-            ),
           ),
           child: Row(
             children: [
@@ -1995,13 +2287,14 @@ class _SelectorScreenState extends State<_SelectorScreen>
         borderRadius: BorderRadius.circular(12),
         child: Container(
           padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: _SelectorColors.cardBg,
+          decoration: catalogTileDecoration(
+            context,
+            baseColor: _SelectorColors.cardBg,
+            borderColor: isSelected
+                ? _SelectorColors.accent
+                : _SelectorColors.cardBorder,
+            borderWidth: isSelected ? 2 : 1,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected ? _SelectorColors.accent : _SelectorColors.cardBorder,
-              width: isSelected ? 2 : 1,
-            ),
           ),
           child: Row(
             children: [
