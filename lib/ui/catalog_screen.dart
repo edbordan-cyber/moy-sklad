@@ -1849,7 +1849,7 @@ class _SelectorScreen extends StatefulWidget {
   final AppStore store;
   final VoidCallback onBackToCatalog;
 
-  const _SelectorScreen({required this.store, required this.onBackToCatalog});
+  const _SelectorScreen({Key? key, required this.store, required this.onBackToCatalog});
 
   @override
   State<_SelectorScreen> createState() => _SelectorScreenState();
