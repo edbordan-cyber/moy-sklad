@@ -32,11 +32,17 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   String? _selectedCategoryId;
   int _tabIndex = 0; // 0 — Изделия, 1 — Склад материалов
   
-  // Новые состояния для вкладки материалов
+  // Состояния для вкладки "Склад материалов"
   MaterialFilter _currentFilter = MaterialFilter.all;
   MaterialSort _currentSort = MaterialSort.inStockFirst;
   bool _compactMode = false;
   bool _groupByCategory = true;
+  
+  // Состояния для вкладки "Изделия"
+  ProductFilter _finishedFilter = ProductFilter.all;
+  ProductSort _finishedSort = ProductSort.inStockFirst;
+  bool _finishedCompactMode = false;
+  bool _finishedGroupByCategory = true;
 
   @override
   void dispose() {
@@ -648,19 +654,168 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     }
   }
 
-  Widget _finishedStockList(AppStore store) {
-    final query = _finishedSearch.text.trim().toLowerCase().replaceAll('#', '');
-    final items = store.products.where((p) {
-      if (query.isEmpty) return true;
-      final compatCatNames = p.compatibleCategoryIds
-          .map((id) => store.productCategoryById(id)?.name ?? '')
-          .join(' ')
-          .toLowerCase();
-      return p.name.toLowerCase().contains(query) ||
-          p.article.toLowerCase().contains(query) ||
-          p.compatibilityTags.toLowerCase().contains(query) ||
-          compatCatNames.contains(query);
+  List<Product> _getFilteredAndSortedFinishedItems(AppStore store) {
+    var items = store.products.where((p) {
+      final query = _finishedSearch.text.trim().toLowerCase().replaceAll('#', '');
+      if (query.isNotEmpty) {
+        final compatCatNames = p.compatibleCategoryIds
+            .map((id) => store.productCategoryById(id)?.name ?? '')
+            .join(' ')
+            .toLowerCase();
+        if (!p.name.toLowerCase().contains(query) &&
+            !p.article.toLowerCase().contains(query) &&
+            !p.compatibilityTags.toLowerCase().contains(query) &&
+            !compatCatNames.contains(query)) {
+          return false;
+        }
+      }
+      return true;
     }).toList();
+
+    // Фильтры
+    switch (_finishedFilter) {
+      case ProductFilter.inStock:
+        items = items.where((p) => p.stock > 0).toList();
+        break;
+      case ProductFilter.belowThreshold:
+        items = items.where((p) => p.isLowFinished).toList();
+        break;
+      case ProductFilter.all:
+      default:
+        break;
+    }
+
+    // Сортировка
+    switch (_finishedSort) {
+      case ProductSort.inStockFirst:
+        items.sort((a, b) {
+          final aInStock = a.stock > 0 ? 0 : 1;
+          final bInStock = b.stock > 0 ? 0 : 1;
+          if (aInStock != bInStock) return aInStock.compareTo(bInStock);
+          return a.sortOrder.compareTo(b.sortOrder);
+        });
+        break;
+      case ProductSort.byName:
+        items.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        break;
+      case ProductSort.byArticle:
+        items.sort((a, b) => a.article.compareTo(b.article));
+        break;
+    }
+
+    return items;
+  }
+
+  int _getCriticalFinishedCount(AppStore store) {
+    return store.products.where((p) => p.minStock > 0 && p.stock <= p.minStock).length;
+  }
+
+  Widget _buildFinishedToolbar(AppStore store) {
+    final scheme = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ChoiceChip(
+          label: const Text('Все'),
+          selected: _finishedFilter == ProductFilter.all,
+          onSelected: (_) => setState(() => _finishedFilter = ProductFilter.all),
+          tooltip: 'Показать все изделия',
+        ),
+        ChoiceChip(
+          label: const Text('В наличии'),
+          selected: _finishedFilter == ProductFilter.inStock,
+          onSelected: (_) => setState(() => _finishedFilter = ProductFilter.inStock),
+          tooltip: 'Только с остатком > 0',
+        ),
+        ChoiceChip(
+          label: const Text('Ниже порога'),
+          selected: _finishedFilter == ProductFilter.belowThreshold,
+          onSelected: (_) => setState(() => _finishedFilter = ProductFilter.belowThreshold),
+          tooltip: 'Только ниже мин. порога (minStock > 0)',
+        ),
+        const SizedBox(width: 12),
+        PopupMenuButton<ProductSort>(
+          tooltip: 'Сортировка',
+          icon: const Icon(Icons.sort),
+          onSelected: (value) => setState(() => _finishedSort = value),
+          itemBuilder: (context) => [
+            const PopupMenuItem(
+              value: ProductSort.inStockFirst,
+              child: Row(
+                children: [
+                  Icon(Icons.inventory_2_outlined, size: 20),
+                  SizedBox(width: 8),
+                  Text('Сначала в наличии'),
+                ],
+              ),
+            ),
+            const PopupMenuItem(
+              value: ProductSort.byName,
+              child: Row(
+                children: [
+                  Icon(Icons.sort_by_alpha, size: 20),
+                  SizedBox(width: 8),
+                  Text('По названию'),
+                ],
+              ),
+            ),
+            const PopupMenuItem(
+              value: ProductSort.byArticle,
+              child: Row(
+                children: [
+                  Icon(Icons.numbers, size: 20),
+                  SizedBox(width: 8),
+                  Text('По артикулу'),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          tooltip: _finishedCompactMode ? 'Режим карточек' : 'Компактный список',
+          icon: Icon(_finishedCompactMode ? Icons.dashboard_outlined : Icons.view_list_outlined),
+          onPressed: () => setState(() => _finishedCompactMode = !_finishedCompactMode),
+        ),
+        IconButton(
+          tooltip: _finishedGroupByCategory ? 'Отключить группировку' : 'Группировать по категориям',
+          icon: Icon(_finishedGroupByCategory ? Icons.group_work : Icons.group_work_outlined),
+          onPressed: () => setState(() => _finishedGroupByCategory = !_finishedGroupByCategory),
+        ),
+      ],
+    );
+  }
+
+  List<Product> _getGroupedFinishedItems(AppStore store, List<Product> items) {
+    if (!_finishedGroupByCategory) return items;
+    // Группировка по категориям каталога
+    final Map<String?, List<Product>> grouped = {};
+    for (final item in items) {
+      // Используем первую совместимую категорию или основную
+      final catId = item.compatibleCategoryIds.isNotEmpty
+          ? item.compatibleCategoryIds.first
+          : item.categoryId;
+      grouped.putIfAbsent(catId, () => []).add(item);
+    }
+
+    final sortedCategories = grouped.keys.toList()
+      ..sort((a, b) {
+        if (a == null) return 1;
+        if (b == null) return -1;
+        final nameA = store.productCategoryById(a)?.name ?? '';
+        final nameB = store.productCategoryById(b)?.name ?? '';
+        return nameA.compareTo(nameB);
+      });
+
+    return grouped.entries.expand((e) => e.value).toList();
+  }
+
+  Widget _finishedStockList(AppStore store) {
+    final items = _getFilteredAndSortedFinishedItems(store);
+    final displayItems = _finishedGroupByCategory ? _getGroupedFinishedItems(store, items) : items;
+    final criticalCount = _getCriticalFinishedCount(store);
 
     return Column(
       children: [
@@ -675,7 +830,12 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
             ),
           ),
         ),
-        if (store.lowFinishedProducts.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+          child: _buildFinishedToolbar(store),
+        ),
+        // Баннер "Критических позиций" — только если есть позиции с stock < minStock И minStock > 0
+        if (criticalCount > 0)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Container(
@@ -696,9 +856,13 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Изделий ниже порога: ${store.lowFinishedProducts.length}',
+                      'Изделий ниже порога: $criticalCount',
                       style: const TextStyle(color: Colors.white),
                     ),
+                  ),
+                  TextButton(
+                    onPressed: () => _checkLowFinished(store),
+                    child: const Text('Подробнее'),
                   ),
                 ],
               ),
@@ -711,27 +875,109 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                   title: 'Изделий пока нет',
                   subtitle: 'Добавьте изделие в каталоге или на складе — оно появится здесь с остатком.',
                 )
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) => _FinishedCard(
-                    product: items[index],
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            ProductDetailScreen(productId: items[index].id),
-                      ),
-                    ),
-                    onPlus: () => _adjustFinished(store, items[index], 1),
-                    onMinus: () => _adjustFinished(store, items[index], -1),
-                    onLongPress: () =>
-                        _showFinishedCardMenu(store, items[index], items),
-                  ),
-                ),
+              : _buildFinishedList(store, items),
         ),
       ],
     );
+  }
+
+  Future<void> _checkLowFinished(AppStore store) async {
+    final names = store.products
+        .where((p) => p.minStock > 0 && p.stock <= p.minStock)
+        .map((p) => p.name)
+        .toList();
+    if (names.isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Все позиции в норме — изделий ниже порога нет'),
+        ),
+      );
+      return;
+    }
+    await AlertController.instance.showLowStock(names, store.settings);
+  }
+
+  Widget _buildFinishedList(AppStore store, List<Product> items) {
+    if (_finishedGroupByCategory) {
+      final Map<String?, List<Product>> grouped = {};
+      for (final item in items) {
+        final catId = item.compatibleCategoryIds.isNotEmpty
+            ? item.compatibleCategoryIds.first
+            : item.categoryId;
+        grouped.putIfAbsent(catId, () => []).add(item);
+      }
+
+      final sortedCategories = grouped.keys.toList()
+        ..sort((a, b) {
+          if (a == null) return 1;
+          if (b == null) return -1;
+          final nameA = store.productCategoryById(a)?.name ?? '';
+          final nameB = store.productCategoryById(b)?.name ?? '';
+          return nameA.compareTo(nameB);
+        });
+
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        itemCount: sortedCategories.length,
+        itemBuilder: (context, catIndex) {
+          final categoryId = sortedCategories[catIndex];
+          final categoryItems = grouped[categoryId]!;
+          final categoryName = categoryId == null
+              ? 'Без категории'
+              : store.productCategoryById(categoryId)?.name ?? 'Неизвестно';
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (catIndex > 0) const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                child: Text(
+                  categoryName,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
+              ...categoryItems.map((item) => _buildFinishedItem(store, item)),
+            ],
+          );
+        },
+      );
+    } else {
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        itemCount: items.length,
+        itemBuilder: (context, index) => _buildFinishedItem(store, items[index]),
+      );
+    }
+  }
+
+  Widget _buildFinishedItem(AppStore store, Product product) {
+    if (_finishedCompactMode) {
+      return _FinishedCompactCard(
+        product: product,
+        onPlus: () => _adjustFinished(store, product, 1),
+        onMinus: () => _adjustFinished(store, product, -1),
+        onLongPress: () => _showFinishedCardMenu(store, product, _getFilteredAndSortedFinishedItems(store)),
+      );
+    } else {
+      return _FinishedCard(
+        product: product,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ProductDetailScreen(productId: product.id),
+          ),
+        ),
+        onPlus: () => _adjustFinished(store, product, 1),
+        onMinus: () => _adjustFinished(store, product, -1),
+        onLongPress: () => _showFinishedCardMenu(store, product, _getFilteredAndSortedFinishedItems(store)),
+      );
+    }
   }
 
   bool _isQueryEmpty(AppStore store) {
@@ -744,6 +990,12 @@ enum MaterialFilter { all, inStock, belowThreshold }
 
 /// Сортировка материалов
 enum MaterialSort { inStockFirst, byName, byArticle }
+
+/// Фильтры для изделий
+enum ProductFilter { all, inStock, belowThreshold }
+
+/// Сортировка изделий
+enum ProductSort { inStockFirst, byName, byArticle }
 
 /// Чип категории для горизонтального списка
 class _CategoryChip extends StatelessWidget {
@@ -1128,6 +1380,152 @@ class _FinishedCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Компактная карточка изделия (для режима "Компактный список")
+class _FinishedCompactCard extends StatelessWidget {
+  final Product product;
+  final VoidCallback onPlus;
+  final VoidCallback onMinus;
+  final VoidCallback onLongPress;
+
+  const _FinishedCompactCard({
+    required this.product,
+    required this.onPlus,
+    required this.onMinus,
+    required this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final low = product.isLowFinished;
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      color: low ? const Color(0xFF3A171B) : null,
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: low ? Colors.redAccent : Colors.transparent,
+          width: 1.5,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onLongPress: onLongPress,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              if (product.photos.isNotEmpty)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: StoredImage(
+                      fileName: product.photos.first,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                )
+              else
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    low ? Icons.warning_amber_rounded : Icons.precision_manufacturing_outlined,
+                    color: low ? Colors.redAccent : scheme.primary,
+                    size: 22,
+                  ),
+                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      product.name,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: low ? Colors.redAccent : scheme.onSurface,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (product.article.isNotEmpty)
+                      Text(
+                        'Арт. ${product.article}',
+                        style: const TextStyle(fontSize: 10, color: Colors.white54),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
+              // Кнопки +/- в одну строку
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.remove_rounded, size: 20),
+                    tooltip: 'Списать',
+                    color: Colors.redAccent,
+                    onPressed: onMinus,
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.add_rounded, size: 20),
+                    tooltip: 'Пополнить',
+                    color: Colors.greenAccent,
+                    onPressed: onPlus,
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: 'Действия',
+                    icon: const Icon(Icons.more_vert, color: Colors.white54),
+                    onSelected: (value) {
+                      // Actions handled by parent
+                    },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit_outlined, size: 20),
+                            SizedBox(width: 8),
+                            Text('Редактировать'),
+                          ],
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(Icons.delete_outline, size: 20, color: Colors.redAccent),
+                            SizedBox(width: 8),
+                            Text('Удалить', style: TextStyle(color: Colors.redAccent)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
   }
 }
 

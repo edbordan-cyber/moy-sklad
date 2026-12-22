@@ -69,7 +69,8 @@ class MaterialItem {
   }
 
   /// Остаток меньше или равен порогу (в том числе ушёл в минус).
-  bool get isLow => stock <= minThreshold;
+  /// Учитывается только если minThreshold > 0.
+  bool get isLow => minThreshold > 0 && stock <= minThreshold;
 
   double get stockValue => stock * price;
 

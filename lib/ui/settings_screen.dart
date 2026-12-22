@@ -1234,7 +1234,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       leading: const Icon(Icons.download_outlined),
                       title: const Text('Импортировать склад материалов из бэкапа'),
                       subtitle: const Text(
-                        'Загрузит 11 позиций (гофры, отводы, трубу, фланцы) с фото из встроенного бэкапа',
+                        'Загрузит 11 позиций (гофры, отводы, трубу, фланцы) с фото из встроенного бэкапа. '
+                        'Если материалы уже есть — обновит фото.',
                       ),
                       onTap: _busy
                           ? null

@@ -182,7 +182,8 @@ class Product {
   });
 
   /// Остаток изделия достиг минимального порога или ушёл в минус.
-  bool get isLowFinished => stock <= minStock;
+  /// Учитывается только если minStock > 0.
+  bool get isLowFinished => minStock > 0 && stock <= minStock;
 
   List<String> get tagList => parseTags(compatibilityTags);
 

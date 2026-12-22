@@ -122,6 +122,37 @@ class MaterialImportService {
     await store.reload();
   }
 
+  /// Обновляет фото для существующих материалов (без создания дубликатов).
+  Future<void> updateMaterialPhotos(AppStore store) async {
+    try {
+      // Копируем фото из ассетов
+      await _copyMaterialPhotos();
+
+      // Загружаем JSON с данными материалов
+      final jsonString = await rootBundle.loadString(_importDataAsset);
+      final data = jsonDecode(jsonString) as Map<String, dynamic>;
+      final materialsJson = data['materials'] as List<dynamic>;
+
+      for (final matJson in materialsJson) {
+        final id = matJson['id'] as String;
+        final photoNamesStr = matJson['photo_names'] as String;
+        if (photoNamesStr.isEmpty) continue;
+
+        final existingMaterial = store.materialById(id);
+        if (existingMaterial != null) {
+          final photosList = [photoNamesStr];
+          // Обновляем только фото, не меняя другие данные
+          if (!existingMaterial.photos.contains(photoNamesStr)) {
+            final updated = existingMaterial.copyWith(photos: photosList);
+            await store.saveMaterial(updated);
+          }
+        }
+      }
+    } catch (e) {
+      print('Failed to update material photos: $e');
+    }
+  }
+
   /// Сбрасывает флаг импорта (для тестирования).
   Future<void> resetImportFlag() async {
     final prefs = await SharedPreferences.getInstance();
