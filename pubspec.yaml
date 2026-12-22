@@ -39,6 +39,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/images/
+    - assets/moy_sklad.db
     - lib/assets/sounds/alarm.wav
     - lib/assets/sounds/ringtone.wav
     - lib/assets/sounds/notification.wav

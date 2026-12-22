@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
@@ -34,9 +37,22 @@ class AppDatabase {
     return p.join(dir.path, fileName);
   }
 
+  /// Копирует заранее подготовленную базу данных из ассетов, если локальной базы нет.
+  Future<void> _ensureDatabaseExists() async {
+    final dbPath = await path;
+    final file = File(dbPath);
+    if (await file.exists()) return;
+    
+    // База не существует — копируем из ассетов
+    final assetData = await rootBundle.load('assets/moy_sklad.db');
+    final bytes = assetData.buffer.asUint8List();
+    await file.writeAsBytes(bytes, flush: true);
+  }
+
   Future<Database> get database async {
     final current = _db;
     if (current != null && current.isOpen) return current;
+    await _ensureDatabaseExists();
     final opened = await openDatabase(
       await path,
       version: schemaVersion,

@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../utils.dart';
 import 'catalog_stock_picker_dialog.dart';
 import 'folder_icon.dart';
+import 'photo_carousel.dart';
 import 'product_category_editor.dart';
 import 'product_detail_screen.dart';
 import 'product_editor_screen.dart';
@@ -905,17 +906,33 @@ class CatalogScreenState extends State<CatalogScreen> {
   @override
   Widget build(BuildContext context) {
     final viewMode = context.watch<AppStore>().settings.catalogViewMode;
+    
+    // Mode 2: Selector mode (full screen, different layout)
+    if (viewMode == 2) {
+      return _SelectorScreen(
+        store: context.read<AppStore>(),
+        onBackToCatalog: () {
+          final store = context.read<AppStore>();
+          store.updateSettings(store.settings.copyWith(catalogViewMode: 0));
+        },
+      );
+    }
+    
     return Scaffold(
       appBar: AppBar(
         title: const Text('Каталог изделий'),
         actions: [
           IconButton(
-            tooltip: viewMode == 1 ? 'Режим плитки' : 'Режим списка',
-            icon: Icon(viewMode == 1 ? Icons.grid_view : Icons.view_list),
+            tooltip: _getViewModeTooltip(viewMode),
+            icon: _getViewModeIcon(viewMode),
             onPressed: () async {
               final store = context.read<AppStore>();
+              int nextMode;
+              if (viewMode == 0) nextMode = 1;
+              else if (viewMode == 1) nextMode = 2;
+              else nextMode = 0;
               await store.updateSettings(
-                store.settings.copyWith(catalogViewMode: viewMode == 1 ? 0 : 1),
+                store.settings.copyWith(catalogViewMode: nextMode),
               );
             },
           ),
@@ -1113,6 +1130,24 @@ class CatalogScreenState extends State<CatalogScreen> {
             : null,
       ),
     );
+  }
+
+  String _getViewModeTooltip(int viewMode) {
+    switch (viewMode) {
+      case 0: return 'Режим списка';
+      case 1: return 'Режим подборщика';
+      case 2: return 'Режим плитки';
+      default: return 'Режим плитки';
+    }
+  }
+
+  IconData _getViewModeIcon(int viewMode) {
+    switch (viewMode) {
+      case 0: return Icons.view_list;
+      case 1: return Icons.tune; // Selector mode icon
+      case 2: return Icons.grid_view;
+      default: return Icons.grid_view;
+    }
   }
 }
 
@@ -1491,4 +1526,721 @@ class _LinkedMaterialCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Режим «Подборщик» (Selector) — пошаговый выбор: Марка → Модель → Двигатель → Карточка изделия.
+/// Полностью офлайн, использует локальную БД. В стиле приложения: синий градиент, стеклянные плашки.
+class _SelectorScreen extends StatefulWidget {
+  final AppStore store;
+  final VoidCallback onBackToCatalog;
+
+  const _SelectorScreen({
+    required this.store,
+    required this.onBackToCatalog,
+  });
+
+  @override
+  State<_SelectorScreen> createState() => _SelectorScreenState();
+}
+
+class _SelectorScreenState extends State<_SelectorScreen> {
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
+  
+  // Selection state
+  ProductCategory? _selectedBrand;
+  ProductCategory? _selectedModel;
+  ProductCategory? _selectedEngine;
+  String? _engineNote;
+  List<Product> _productsForEngine = [];
+  Product? _selectedProduct;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<ProductCategory> get _brands => widget.store.productSubcategories(null);
+
+  List<ProductCategory> get _models => _selectedBrand != null
+      ? widget.store.productSubcategories(_selectedBrand!.id)
+      : [];
+
+  List<ProductCategory> get _engines => _selectedModel != null
+      ? widget.store.productSubcategories(_selectedModel!.id)
+      : [];
+
+  void _onBrandTap(ProductCategory brand) {
+    setState(() {
+      _selectedBrand = brand;
+      _selectedModel = null;
+      _selectedEngine = null;
+      _engineNote = null;
+      _productsForEngine = [];
+      _selectedProduct = null;
+    });
+  }
+
+  void _onModelTap(ProductCategory model) {
+    setState(() {
+      _selectedModel = model;
+      _selectedEngine = null;
+      _engineNote = null;
+      _productsForEngine = [];
+      _selectedProduct = null;
+    });
+  }
+
+  void _onEngineTap(ProductCategory engine) {
+    final products = widget.store.products
+        .where((p) => p.categoryId == engine.id || p.compatibleCategoryIds.contains(engine.id))
+        .toList();
+    
+    // Check for engine note
+    String? note;
+    if (engine.name.contains('⚠')) {
+      note = engine.name.split('⚠').last.trim();
+    }
+    
+    setState(() {
+      _selectedEngine = engine;
+      _engineNote = note;
+      _productsForEngine = products;
+      _selectedProduct = products.isNotEmpty ? products.first : null;
+    });
+  }
+
+  void _onProductTap(Product product) {
+    setState(() {
+      _selectedProduct = product;
+    });
+  }
+
+  void _clearSelection() {
+    setState(() {
+      _selectedBrand = null;
+      _selectedModel = null;
+      _selectedEngine = null;
+      _engineNote = null;
+      _productsForEngine = [];
+      _selectedProduct = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDark = scheme.brightness == Brightness.dark;
+    
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        title: const Text('Подбор изделия'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: widget.onBackToCatalog,
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Сбросить выбор',
+            onPressed: _clearSelection,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          // Search bar
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Поиск по номеру пайпа (например, 25)',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+              onSubmitted: (_) => _performSearch(),
+            ),
+          ),
+          
+          // Selection steps
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Step 1: Brand
+                  _buildStep(
+                    title: '1. Марка',
+                    icon: Icons.directions_car,
+                    items: _brands,
+                    selectedId: _selectedBrand?.id,
+                    onTap: _onBrandTap,
+                    getLabel: (c) => c.name,
+                    isEnabled: true,
+                  ),
+                  
+                  const SizedBox(height: 16),
+                  
+                  // Step 2: Model
+                  _buildStep(
+                    title: '2. Модель',
+                    icon: Icons.model_training,
+                    items: _models,
+                    selectedId: _selectedModel?.id,
+                    onTap: _onModelTap,
+                    getLabel: (c) => c.name,
+                    isEnabled: _selectedBrand != null,
+                    emptyMessage: _selectedBrand == null
+                        ? 'Сначала выберите марку'
+                        : 'Моделей не найдено',
+                  ),
+                  
+                  const SizedBox(height: 16),
+                  
+                  // Step 3: Engine
+                  _buildStep(
+                    title: '3. Двигатель',
+                    icon: Icons.engineering,
+                    items: _engines,
+                    selectedId: _selectedEngine?.id,
+                    onTap: _onEngineTap,
+                    getLabel: (c) => c.name.replaceFirst(' ⚠ нет даунпайпов', ''),
+                    isEnabled: _selectedModel != null,
+                    emptyMessage: _selectedModel == null
+                        ? 'Сначала выберите модель'
+                        : 'Двигателей не найдено',
+                    showNote: _engineNote,
+                  ),
+                  
+                  // Product list for selected engine
+                  if (_selectedEngine != null && _productsForEngine.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    _buildProductList(),
+                  ],
+                  
+                  // Product detail
+                  if (_selectedProduct != null) ...[
+                    const SizedBox(height: 16),
+                    _buildProductDetail(_selectedProduct!),
+                  ],
+                  
+                  const SizedBox(height: 24),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStep({
+    required String title,
+    required IconData icon,
+    required List<ProductCategory> items,
+    required String? selectedId,
+    required void Function(ProductCategory) onTap,
+    required String Function(ProductCategory) getLabel,
+    required bool isEnabled,
+    String? emptyMessage,
+    String? showNote,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    
+    final filteredItems = _searchQuery.isEmpty
+        ? items
+        : items.where((c) => getLabel(c).toLowerCase().contains(_searchQuery)).toList();
+    
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 20, color: scheme.primary),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: isEnabled ? scheme.onSurface : scheme.onSurface.withValues(alpha: 0.5),
+                ),
+              ),
+              if (showNote != null && showNote.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '⚠ $showNote',
+                      style: const TextStyle(fontSize: 11, color: Colors.amber, fontWeight: FontWeight.w600),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (!isEnabled)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  emptyMessage ?? 'Недоступно',
+                  style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.5)),
+                ),
+              ),
+            )
+          else if (filteredItems.isEmpty)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  'Ничего не найдено',
+                  style: TextStyle(color: scheme.onSurface.withValues(alpha: 0.5)),
+                ),
+              ),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: filteredItems.map((item) {
+                final isSelected = item.id == selectedId;
+                return FilterChip(
+                  label: Text(getLabel(item)),
+                  selected: isSelected,
+                  onSelected: isEnabled ? (_) => onTap(item) : null,
+                  selectedColor: scheme.primary.withValues(alpha: 0.2),
+                  checkmarkColor: scheme.primary,
+                  labelStyle: TextStyle(
+                    color: isSelected ? scheme.primary : scheme.onSurface,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                  side: BorderSide(
+                    color: isSelected ? scheme.primary : scheme.outline.withValues(alpha: 0.3),
+                  ),
+                  backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                );
+              }).toList(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProductList() {
+    final scheme = Theme.of(context).colorScheme;
+    
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.list_alt, size: 20, color: scheme.primary),
+              const SizedBox(width: 8),
+              Text(
+                'Изделия (${_productsForEngine.length})',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...(_productsForEngine.map((p) => _ProductSelectorTile(
+            product: p,
+            isSelected: _selectedProduct?.id == p.id,
+            onTap: () => _onProductTap(p),
+            store: widget.store,
+          ))),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProductDetail(Product product) {
+    final scheme = Theme.of(context).colorScheme;
+    final store = widget.store;
+    
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header with back button
+          Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => setState(() => _selectedProduct = null),
+                tooltip: 'К списку изделий',
+              ),
+              Expanded(
+                child: Text(
+                  product.name,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (product.article.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: scheme.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'Артикул: ${product.article}',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          
+          // Photo carousel
+          if (product.photos.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            PhotoCarousel(photos: product.photos, height: 220),
+          ],
+          
+          const SizedBox(height: 16),
+          
+          // Prices
+          Row(
+            children: [
+              Expanded(
+                child: _PriceTile(
+                  label: 'Розница',
+                  value: money(product.effectiveRegularPrice),
+                  color: Colors.greenAccent,
+                ),
+              ),
+              const SizedBox(width: 12),
+              if (product.wholesalePrice != null && product.wholesalePrice! > 0)
+                Expanded(
+                  child: _PriceTile(
+                    label: 'Опт',
+                    value: money(product.wholesalePrice!),
+                    color: Colors.blueAccent,
+                  ),
+                ),
+            ],
+          ),
+          
+          const SizedBox(height: 16),
+          
+          // Description sections
+          if (product.description.isNotEmpty) ...[
+            _buildDescriptionSection(
+              'ИНФОРМАЦИЯ ДЛЯ КЛИЕНТА',
+              product.description,
+              Icons.person_outline,
+            ),
+            const SizedBox(height: 12),
+          ],
+          
+          // Work items (salary)
+          if (product.workItems.isNotEmpty) ...[
+            _buildDescriptionSection(
+              'ИНФОРМАЦИЯ ДЛЯ ИЗГОТОВЛЕНИЯ',
+              product.workItems.map((w) => '${w.name}: ${money(w.amount)}').join('\n'),
+              Icons.precision_manufacturing,
+            ),
+            const SizedBox(height: 12),
+          ],
+          
+          // Components (materials)
+          if (product.components.isNotEmpty) ...[
+            _buildDescriptionSection(
+              'МАТЕРИАЛЫ И КОМПОНЕНТЫ',
+              product.components.map((c) {
+                final material = store.materialById(c.materialId);
+                return '• ${material?.name ?? c.materialName}: ${fmt(c.quantity)} ${c.unit} × ${money(material?.price ?? c.price)} = ${money(c.amount)}';
+              }).join('\n'),
+              Icons.layers_outlined,
+            ),
+            const SizedBox(height: 12),
+          ],
+          
+          // Edit button
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Редактировать изделие'),
+              onPressed: () async {
+                final saved = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute<bool>(
+                    builder: (_) => ProductEditorScreen(product: product),
+                  ),
+                );
+                if (saved == true && mounted) await store.reload();
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDescriptionSection(String title, String content, IconData icon) {
+    final scheme = Theme.of(context).colorScheme;
+    
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: scheme.outline.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 16, color: scheme.primary),
+              const SizedBox(width: 6),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            content,
+            style: TextStyle(
+              fontSize: 13,
+              color: scheme.onSurface.withValues(alpha: 0.8),
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductSelectorTile extends StatelessWidget {
+  final Product product;
+  final bool isSelected;
+  final VoidCallback onTap;
+  final AppStore store;
+
+  const _ProductSelectorTile({
+    required this.product,
+    required this.isSelected,
+    required this.onTap,
+    required this.store,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final folder = product.categoryId == null
+        ? null
+        : store.productCategoryById(product.categoryId!);
+    
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: isSelected ? scheme.primary : scheme.outline.withValues(alpha: 0.2),
+          width: isSelected ? 2 : 1,
+        ),
+        color: isSelected 
+            ? scheme.primary.withValues(alpha: 0.1)
+            : scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              if (product.photos.isNotEmpty)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 60,
+                    height: 60,
+                    child: StoredImage(fileName: product.photos.first, fit: BoxFit.cover),
+                  ),
+                )
+              else
+                FolderIcon(
+                  iconKey: folder?.icon ?? 'car',
+                  colorValue: folder?.colorValue,
+                  settings: store.settings,
+                  size: 60,
+                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      product.name,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: isSelected ? scheme.primary : scheme.onSurface,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (product.article.isNotEmpty)
+                      Text(
+                        'Арт. ${product.article}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurface.withValues(alpha: 0.6),
+                        ),
+                      ),
+                    Text(
+                      'Розница: ${money(product.effectiveRegularPrice)}'
+                      '${product.wholesalePrice != null && product.wholesalePrice! > 0 ? ' • Опт: ${money(product.wholesalePrice!)}' : ''}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: scheme.onSurface.withValues(alpha: 0.7),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isSelected)
+                Icon(Icons.check_circle, color: scheme.primary, size: 24)
+              else
+                Icon(Icons.chevron_right, color: scheme.onSurface.withValues(alpha: 0.4)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PriceTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _PriceTile({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Glass card widget matching app design
+class GlassCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  const GlassCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: scheme.surface.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: scheme.outline.withValues(alpha: 0.15)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
 }
