@@ -168,6 +168,7 @@ Future<bool> confirmAction(
 }
 
 /// Картинка из внутренней папки приложения (не из галереи).
+/// Сначала ищет файл во внутреннем хранилище, если нет — пробует загрузить из assets/images/.
 class StoredImage extends StatelessWidget {
   final String fileName;
   final BoxFit fit;
@@ -182,19 +183,53 @@ class StoredImage extends StatelessWidget {
     this.folder = PhotoService.photosDirName,
   });
 
+  Future<File?> _tryInternalFile() async {
+    try {
+      final file = await PhotoService.instance.fileIn(folder, fileName);
+      if (await file.exists()) return file;
+    } catch (_) {}
+    return null;
+  }
+
+  Future<bool> _assetExists(String assetPath) async {
+    try {
+      await rootBundle.load(assetPath);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: PhotoService.instance.fileIn(folder, fileName),
+  Widget build(BuildContext context) => FutureBuilder<File?>(
+    future: _tryInternalFile(),
     builder: (context, snapshot) {
-      if (!snapshot.hasData) {
-        return placeholder ?? Container(color: const Color(0xFF263238));
+      if (snapshot.hasData && snapshot.data != null) {
+        return Image.file(
+          snapshot.data!,
+          fit: fit,
+          errorBuilder: (_, __, ___) => _buildAssetFallback(),
+        );
       }
-      return Image.file(
-        snapshot.data!,
-        fit: fit,
-        errorBuilder: (_, __, ___) =>
-            placeholder ?? const Icon(Icons.broken_image),
-      );
+      return _buildAssetFallback();
     },
   );
+
+  Widget _buildAssetFallback() {
+    final assetPath = 'assets/images/$fileName';
+    return FutureBuilder<bool>(
+      future: _assetExists(assetPath),
+      builder: (context, assetSnapshot) {
+        if (assetSnapshot.hasData && assetSnapshot.data == true) {
+          return Image.asset(
+            assetPath,
+            fit: fit,
+            errorBuilder: (_, __, ___) =>
+                placeholder ?? const Icon(Icons.broken_image),
+          );
+        }
+        return placeholder ?? Container(color: const Color(0xFF263238));
+      },
+    );
+  }
 }
