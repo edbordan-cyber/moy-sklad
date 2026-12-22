@@ -20,7 +20,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 12;
+  static const int schemaVersion = 13;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -63,6 +63,8 @@ class AppDatabase {
         await _applyV9Columns(db);
         await _applyV10Columns(db);
         await _applyV11Columns(db);
+        await _applyV12Columns(db);
+        await _applyV13Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -126,6 +128,10 @@ class AppDatabase {
         // Миграция на версию 12: кастомная иконка (фото) для папок каталога.
         if (oldVersion < 12) {
           await _applyV12Columns(db);
+        }
+        // Миграция на версию 13: привязки материалов к папкам каталога (аддитивно).
+        if (oldVersion < 13) {
+          await _applyV13Columns(db);
         }
       },
     );
@@ -475,6 +481,13 @@ class AppDatabase {
           whereArgs: [row['id']],
         );
       }
+    }
+    for (final subId in subtreeIds) {
+      await db.delete(
+        'material_folder_links',
+        where: 'category_id = ?',
+        whereArgs: [subId],
+      );
     }
     await db.delete('product_categories', where: 'id = ?', whereArgs: [id]);
   }
@@ -1246,6 +1259,60 @@ class AppDatabase {
     final info = await db.rawQuery('PRAGMA table_info(product_categories)');
     if (info.any((row) => row['name'] == 'photo')) return;
     await db.execute('ALTER TABLE product_categories ADD COLUMN photo TEXT');
+  }
+
+  /// Мягкая миграция v13: таблица ссылок материалов на папки каталога.
+  /// Существующие таблицы и данные не затрагиваются.
+  Future<void> _applyV13Columns(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS material_folder_links (
+      material_id TEXT NOT NULL,
+      category_id TEXT NOT NULL,
+      PRIMARY KEY (material_id, category_id)
+    )''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_material_folder_links_category '
+      'ON material_folder_links(category_id)',
+    );
+  }
+
+  /// Пары (material_id, category_id) привязок материалов к папкам каталога.
+  Future<Map<String, List<String>>> getMaterialFolderLinks() async {
+    final rows = await (await database).query('material_folder_links');
+    final result = <String, List<String>>{};
+    for (final row in rows) {
+      final materialId = row['material_id'] as String;
+      final categoryId = row['category_id'] as String;
+      (result[materialId] ??= []).add(categoryId);
+    }
+    return result;
+  }
+
+  /// Добавляет ссылки материалов на папку без создания дубликатов записей.
+  Future<void> linkMaterialsToCategory(
+    List<String> materialIds,
+    String categoryId,
+  ) async {
+    final db = await database;
+    await db.transaction((tx) async {
+      for (final materialId in materialIds) {
+        await tx.insert('material_folder_links', {
+          'material_id': materialId,
+          'category_id': categoryId,
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+    });
+  }
+
+  /// Убирает ссылку материала только из указанной папки.
+  Future<void> unlinkMaterialFromCategory(
+    String materialId,
+    String categoryId,
+  ) async {
+    await (await database).delete(
+      'material_folder_links',
+      where: 'material_id = ? AND category_id = ?',
+      whereArgs: [materialId, categoryId],
+    );
   }
 
   /// Мягкая миграция v9: фотографии материалов.

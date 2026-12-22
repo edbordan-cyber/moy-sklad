@@ -4,11 +4,13 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
+import '../models/material_item.dart';
 import '../models/product.dart';
 import '../models/product_category.dart';
 import '../services/photo_service.dart';
 import '../theme.dart';
 import '../utils.dart';
+import 'catalog_stock_picker_dialog.dart';
 import 'folder_icon.dart';
 import 'product_category_editor.dart';
 import 'product_detail_screen.dart';
@@ -113,6 +115,28 @@ class CatalogScreenState extends State<CatalogScreen> {
         builder: (_) => ProductDetailScreen(productId: product.id),
       ),
     );
+  }
+
+  /// Кнопка «Добавить изделие» внутри папки: выбор существующих позиций
+  /// со склада (только привязка) или создание новой позиции вручную.
+  Future<void> _addProductInFolder() async {
+    final folderId = _currentCategoryId;
+    if (folderId == null) {
+      await _openEditor(store, null);
+      return;
+    }
+    final result = await showCatalogStockPicker(
+      context: context,
+      categoryId: folderId,
+    );
+    if (result == null || !mounted) return;
+    if (result.createManually) {
+      await _openEditor(store, null);
+      return;
+    }
+    if (result.productIds.isEmpty && result.materialIds.isEmpty) return;
+    await store.linkProductsToCategory(result.productIds, folderId);
+    await store.linkMaterialsToCategory(result.materialIds, folderId);
   }
 
   Future<void> _addFolderHere(AppStore store) async {
@@ -338,6 +362,53 @@ class CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
+  /// Убирает привязку материала только из текущей папки каталога.
+  /// Материал, его остатки на складе и привязки к другим папкам не меняются.
+  Future<void> _unlinkMaterialFromFolder(
+    AppStore store,
+    MaterialItem material,
+  ) async {
+    final currentId = _currentCategoryId;
+    if (currentId == null) return;
+    final ok = await confirmAction(
+      context,
+      title: 'Убрать из папки?',
+      message:
+          '«${material.name}» будет убрано из этой папки каталога. Материал останется на складе в разделе "Склад материалов" и в других папках.',
+      confirmLabel: 'Убрать из папки',
+      danger: false,
+    );
+    if (!ok || !mounted) return;
+    await store.unlinkMaterialFromCategory(material.id, currentId);
+  }
+
+  Future<void> _showMaterialCardMenu(
+    AppStore store,
+    MaterialItem material,
+  ) async {
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('«${material.name}»'),
+        content: const Text('Материал со склада, привязанный к этой папке.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Отмена'),
+          ),
+          TextButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, 'unlink'),
+            icon: const Icon(Icons.link_off),
+            label: const Text('Убрать из папки'),
+          ),
+        ],
+      ),
+    );
+    if (action == 'unlink' && mounted) {
+      await _unlinkMaterialFromFolder(store, material);
+    }
+  }
+
   /// Диалог выбора целевой папки. Исключает саму перемещаемую папку и всех
   /// её потомков, чтобы предотвратить зацикливание.
   Future<void> _moveCategoryToFolder(
@@ -553,8 +624,10 @@ class CatalogScreenState extends State<CatalogScreen> {
     final themeKind = AppThemeKind
         .values[store.settings.themeIndex % AppThemeKind.values.length];
     final subCount = store.productSubcategories(cat.id).length;
-    final directItems = store.productsInCategory(cat.id);
-    final totalItems = store.productsInSubtree(cat.id);
+    final directItems = store.productsInCategory(cat.id) +
+        store.materialsInCategory(cat.id);
+    final totalItems = store.productsInSubtree(cat.id) +
+        store.materialsInSubtree(cat.id);
     final scheme = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 6),
@@ -875,6 +948,9 @@ class CatalogScreenState extends State<CatalogScreen> {
           final productsAtLevel = _currentCategoryId == null
               ? store.products.where((p) => p.categoryId == null).toList()
               : store.productsInCategoryList(_currentCategoryId!);
+          final materialsAtLevel = _currentCategoryId == null
+              ? const <MaterialItem>[]
+              : store.materialsInCategoryList(_currentCategoryId!);
           final current = _current(store);
 
           return Column(
@@ -906,7 +982,7 @@ class CatalogScreenState extends State<CatalogScreen> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: () => _openEditor(store, null),
+                        onPressed: _addProductInFolder,
                         icon: const Icon(Icons.add_circle_outline),
                         label: const Text('Добавить изделие'),
                         style: catalogActionButtonStyle(context),
@@ -918,7 +994,9 @@ class CatalogScreenState extends State<CatalogScreen> {
               Expanded(
                 child: KeyedSubtree(
                   key: ValueKey(_currentCategoryId ?? '__root__'),
-                  child: folders.isEmpty && productsAtLevel.isEmpty
+                  child: folders.isEmpty &&
+                      productsAtLevel.isEmpty &&
+                      materialsAtLevel.isEmpty
                       ? EmptyState(
                           icon: Icons.folder_open_outlined,
                           title: current == null
@@ -969,6 +1047,17 @@ class CatalogScreenState extends State<CatalogScreen> {
                                   context,
                                   index,
                                 ) {
+                                  if (index >= productsAtLevel.length) {
+                                    final m = materialsAtLevel[
+                                        index - productsAtLevel.length];
+                                    return _LinkedMaterialCard(
+                                      material: m,
+                                      onTap: () =>
+                                          _showMaterialCardMenu(store, m),
+                                      onLongPress: () =>
+                                          _showMaterialCardMenu(store, m),
+                                    );
+                                  }
                                   final p = productsAtLevel[index];
                                   return store.settings.catalogViewMode == 1
                                       ? _ProductRow(
@@ -989,7 +1078,9 @@ class CatalogScreenState extends State<CatalogScreen> {
                                           onLongPress: () =>
                                               _showProductCardMenu(store, p),
                                         );
-                                }, childCount: productsAtLevel.length),
+                                },
+                                childCount: productsAtLevel.length +
+                                    materialsAtLevel.length),
                               ),
                             ),
                           ],
@@ -1299,6 +1390,100 @@ class _ProductRow extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               const Icon(Icons.chevron_right, size: 20, color: Colors.white38),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Карточка материала со склада, привязанного к папке каталога
+/// (ссылка на существующую запись, без дубликата).
+class _LinkedMaterialCard extends StatelessWidget {
+  final MaterialItem material;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  const _LinkedMaterialCard({
+    required this.material,
+    required this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: SizedBox(
+                  width: 72,
+                  height: 72,
+                  child: material.photos.isEmpty
+                      ? Container(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .surfaceContainerHighest,
+                          child: const Icon(
+                            Icons.inventory_2_outlined,
+                            color: Colors.white38,
+                            size: 32,
+                          ),
+                        )
+                      : StoredImage(
+                          fileName: material.photos.first,
+                          folder: PhotoService.materialPhotosDirName,
+                        ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      material.name,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Остаток: ${fmt(material.stock)} ${material.unit}',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Материал со склада',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.link, size: 18, color: Colors.white38),
             ],
           ),
         ),

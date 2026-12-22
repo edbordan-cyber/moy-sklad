@@ -22,6 +22,7 @@ class AppStore extends ChangeNotifier {
   List<MaterialCategory> materialCategories = const [];
   List<ProductCategory> productCategories = const [];
   List<OrderItem> orderItems = const [];
+  Map<String, List<String>> materialFolderLinks = const {};
   AppSettings settings = const AppSettings();
 
   bool loading = true;
@@ -52,6 +53,7 @@ class AppStore extends ChangeNotifier {
     materialCategories = await _db.getMaterialCategories();
     productCategories = await _db.getProductCategories();
     orderItems = await _db.getOrderItems();
+    materialFolderLinks = await _db.getMaterialFolderLinks();
     settings = await _db.getSettings();
   }
 
@@ -206,6 +208,69 @@ class AppStore extends ChangeNotifier {
     return products
         .where((p) => _productInCategory(p, categoryId))
         .toList(growable: false);
+  }
+
+  /// Привязки материалов к папкам каталога (только ссылки, без дубликатов).
+  bool isMaterialInCategory(String materialId, String categoryId) =>
+      (materialFolderLinks[materialId] ?? const []).contains(categoryId);
+
+  List<MaterialItem> materialsInCategoryList(String categoryId) {
+    return materials
+        .where((m) => isMaterialInCategory(m.id, categoryId))
+        .toList(growable: false);
+  }
+
+  int materialsInCategory(String categoryId) =>
+      materialsInCategoryList(categoryId).length;
+
+  int materialsInSubtree(String categoryId) {
+    final ids = productCategoryDescendantIds(categoryId)..add(categoryId);
+    return materials
+        .where((m) => (materialFolderLinks[m.id] ?? const []).any(ids.contains))
+        .length;
+  }
+
+  /// Добавляет ссылки существующих изделий на папку каталога.
+  /// Не создаёт новых записей и не меняет остатки, цены и другие привязки.
+  Future<void> linkProductsToCategory(
+    List<String> productIds,
+    String categoryId,
+  ) async {
+    var changed = false;
+    for (final id in productIds) {
+      final product = productById(id);
+      if (product == null) continue;
+      if (product.categoryId == categoryId ||
+          product.compatibleCategoryIds.contains(categoryId)) {
+        continue;
+      }
+      await _db.saveProduct(
+        product.copyWith(
+          compatibleCategoryIds: [...product.compatibleCategoryIds, categoryId],
+        ),
+      );
+      changed = true;
+    }
+    if (changed) await reload();
+  }
+
+  /// Добавляет ссылки существующих материалов на папку каталога.
+  Future<void> linkMaterialsToCategory(
+    List<String> materialIds,
+    String categoryId,
+  ) async {
+    if (materialIds.isEmpty) return;
+    await _db.linkMaterialsToCategory(materialIds, categoryId);
+    await reload();
+  }
+
+  /// Убирает ссылку материала только из указанной папки.
+  Future<void> unlinkMaterialFromCategory(
+    String materialId,
+    String categoryId,
+  ) async {
+    await _db.unlinkMaterialFromCategory(materialId, categoryId);
+    await reload();
   }
 
   /// Папки в порядке обхода дерева (для диалогов выбора родителя).
