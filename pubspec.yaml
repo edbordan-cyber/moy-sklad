@@ -41,6 +41,8 @@ flutter:
   assets:
     - assets/images/
     - assets/moy_sklad.db
+    - assets/import_data/materials_import.json
+    - assets/import_data/material_photos/
     - lib/assets/sounds/alarm.wav
     - lib/assets/sounds/ringtone.wav
     - lib/assets/sounds/notification.wav

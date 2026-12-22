@@ -6,6 +6,7 @@ import '../data/app_store.dart';
 import '../models/app_settings.dart';
 import '../services/alert_controller.dart';
 import '../services/backup_service.dart';
+import '../services/material_import_service.dart';
 import '../services/photo_service.dart';
 import '../services/sound_service.dart';
 import '../theme.dart';
@@ -1228,10 +1229,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       onTap: _busy ? null : () => _restore(store),
                     ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.download_outlined),
+                      title: const Text('Импортировать склад материалов из бэкапа'),
+                      subtitle: const Text(
+                        'Загрузит 11 позиций (гофры, отводы, трубу, фланцы) с фото из встроенного бэкапа',
+                      ),
+                      onTap: _busy
+                          ? null
+                          : () async {
+                              setState(() => _busy = true);
+                              try {
+                                await MaterialImportService.instance.forceImport(store);
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Склад материалов успешно импортирован!'),
+                                    ),
+                                  );
+                                }
+                              } catch (e) {
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Ошибка импорта: $e')),
+                                  );
+                                }
+                              } finally {
+                                if (mounted) setState(() => _busy = false);
+                              }
+                            },
+                    ),
                     const Padding(
                       padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
                       child: Text(
-                        'Используйте бэкап перед обновлением APK: данные, фотографии и настройки сохранятся.',
+                        'Используйте бэкап перед обновлением APK: данные, фотографии и настройки сохранятся.\n'
+                        'Кнопка выше импортирует ТОЛЬКО материалы (гофры, отводы, трубу, фланцы) — изделия, каталог и история не затрагиваются.',
                         style: TextStyle(color: Colors.white54, fontSize: 12),
                       ),
                     ),

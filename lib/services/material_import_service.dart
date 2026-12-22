@@ -1,0 +1,130 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/app_store.dart';
+import '../models/material_item.dart';
+import '../models/material_category.dart';
+import '../services/photo_service.dart';
+import '../utils.dart';
+
+/// Сервис для разового импорта материалов из бэкапа при первом запуске.
+class MaterialImportService {
+  MaterialImportService._();
+
+  static final MaterialImportService instance = MaterialImportService._();
+
+  static const _importedFlagKey = 'materials_imported_from_backup';
+  static const _importDataAsset = 'assets/import_data/materials_import.json';
+  static const _importPhotosDir = 'assets/import_data/material_photos';
+
+  /// Проверяет, нужно ли выполнять импорт, и выполняет его при необходимости.
+  Future<void> ensureImported(AppStore store) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_importedFlagKey) == true) return;
+
+    // Если в базе уже есть материалы — считаем, что импорт не нужен
+    if (store.materials.isNotEmpty) {
+      await prefs.setBool(_importedFlagKey, true);
+      return;
+    }
+
+    await _performImport(store);
+    await prefs.setBool(_importedFlagKey, true);
+  }
+
+  /// Выполняет импорт материалов и категорий из JSON-ассета.
+  Future<void> _performImport(AppStore store) async {
+    try {
+      // 1. Загружаем JSON
+      final jsonString = await rootBundle.loadString(_importDataAsset);
+      final data = jsonDecode(jsonString) as Map<String, dynamic>;
+
+      // 2. Копируем фото материалов во внутреннюю папку
+      await _copyMaterialPhotos();
+
+      // 3. Импортируем категории материалов
+      final categoriesJson = data['material_categories'] as List<dynamic>;
+      for (final catJson in categoriesJson) {
+        final category = MaterialCategory(
+          id: catJson['id'] as String,
+          name: catJson['name'] as String,
+          createdAt: DateTime.fromMillisecondsSinceEpoch(catJson['created_at'] as int),
+        );
+        await store.saveMaterialCategory(category);
+      }
+
+      // 4. Импортируем материалы
+      final materialsJson = data['materials'] as List<dynamic>;
+      for (final matJson in materialsJson) {
+        final material = MaterialItem(
+          id: matJson['id'] as String,
+          name: matJson['name'] as String,
+          unit: matJson['unit'] as String,
+          stock: (matJson['stock'] as num).toDouble(),
+          price: (matJson['price'] as num).toDouble(),
+          minThreshold: (matJson['min_threshold'] as num).toDouble(),
+          categoryId: matJson['category_id'] as String?,
+          photoNames: (matJson['photo_names'] as String).isEmpty
+              ? ''
+              : matJson['photo_names'] as String,
+          compatTags: matJson['compat_tags'] as String? ?? '',
+          sortOrder: matJson['sort_order'] as int? ?? 0,
+          createdAt: DateTime.fromMillisecondsSinceEpoch(matJson['created_at'] as int),
+          updatedAt: DateTime.fromMillisecondsSinceEpoch(matJson['updated_at'] as int),
+        );
+        await store.saveMaterial(material);
+      }
+    } catch (e) {
+      // Логируем ошибку, но не падаем
+      print('Material import failed: $e');
+    }
+  }
+
+  /// Копирует фото материалов из ассетов во внутреннюю папку приложения.
+  Future<void> _copyMaterialPhotos() async {
+    try {
+      // Получаем список файлов в директории ассетов
+      final manifest = await rootBundle.loadString('AssetManifest.json');
+      final manifestMap = jsonDecode(manifest) as Map<String, dynamic>;
+      
+      final photoFiles = manifestMap.keys
+          .where((path) => path.startsWith(_importPhotosDir))
+          .toList();
+
+      for (final assetPath in photoFiles) {
+        final fileName = p.basename(assetPath);
+        final targetFile = await PhotoService.instance.fileIn(
+          PhotoService.materialPhotosDirName,
+          fileName,
+        );
+        
+        if (!await targetFile.exists()) {
+          final data = await rootBundle.load(assetPath);
+          await targetFile.writeAsBytes(data.buffer.asUint8List());
+        }
+      }
+    } catch (e) {
+      print('Failed to copy material photos: $e');
+    }
+  }
+
+  /// Принудительно выполняет импорт (для кнопки в настройках).
+  Future<void> forceImport(AppStore store) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_importedFlagKey, false);
+    await _performImport(store);
+    await prefs.setBool(_importedFlagKey, true);
+    await store.reload();
+  }
+
+  /// Сбрасывает флаг импорта (для тестирования).
+  Future<void> resetImportFlag() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_importedFlagKey);
+  }
+}

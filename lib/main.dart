@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'data/app_store.dart';
 import 'services/alert_controller.dart';
+import 'services/material_import_service.dart';
 import 'theme.dart';
 import 'ui/app_shell.dart';
 import 'ui/snow_overlay.dart';
@@ -12,6 +13,8 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final store = AppStore();
   await store.load();
+  // Разовый импорт материалов из бэкапа при первом запуске
+  await MaterialImportService.instance.ensureImported(store);
   runApp(MoySkladApp(store: store));
 }
 

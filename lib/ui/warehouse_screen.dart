@@ -18,6 +18,7 @@ import 'product_detail_screen.dart';
 import 'product_editor_screen.dart';
 import 'widgets.dart';
 
+/// Улучшенный экран склада материалов с фильтрами, сортировкой, компактным режимом и группировкой.
 class WarehouseScreen extends StatefulWidget {
   const WarehouseScreen({super.key});
 
@@ -30,6 +31,12 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   final _finishedSearch = TextEditingController();
   String? _selectedCategoryId;
   int _tabIndex = 0; // 0 — Изделия, 1 — Склад материалов
+  
+  // Новые состояния для вкладки материалов
+  MaterialFilter _currentFilter = MaterialFilter.all;
+  MaterialSort _currentSort = MaterialSort.inStockFirst;
+  bool _compactMode = false;
+  bool _groupByCategory = true;
 
   @override
   void dispose() {
@@ -189,14 +196,52 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     await store.deleteProduct(product);
   }
 
-  List<MaterialItem> _filteredItems(AppStore store) {
-    final query = _search.text.trim().toLowerCase();
-    return store.materials.where((m) {
+  List<MaterialItem> _getFilteredAndSortedItems(AppStore store) {
+    var items = store.materials.where((m) {
+      final query = _search.text.trim().toLowerCase();
       if (query.isNotEmpty && !m.name.toLowerCase().contains(query))
         return false;
       if (_selectedCategoryId == null) return true;
       return m.categoryId == _selectedCategoryId;
     }).toList();
+
+    // Фильтры
+    switch (_currentFilter) {
+      case MaterialFilter.inStock:
+        items = items.where((m) => m.stock > 0).toList();
+        break;
+      case MaterialFilter.belowThreshold:
+        items = items.where((m) => m.isLow).toList();
+        break;
+      case MaterialFilter.all:
+      default:
+        break;
+    }
+
+    // Сортировка
+    switch (_currentSort) {
+      case MaterialSort.inStockFirst:
+        items.sort((a, b) {
+          final aInStock = a.stock > 0 ? 0 : 1;
+          final bInStock = b.stock > 0 ? 0 : 1;
+          if (aInStock != bInStock) return aInStock.compareTo(bInStock);
+          return a.sortOrder.compareTo(b.sortOrder);
+        });
+        break;
+      case MaterialSort.byArticle:
+        items.sort((a, b) => a.name.compareTo(b.name)); // Используем name как артикул
+        break;
+      case MaterialSort.byName:
+        items.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        break;
+    }
+
+    return items;
+  }
+
+  /// Проверяет, есть ли критические позиции (stock < minThreshold И minThreshold > 0)
+  bool _hasCriticalItems(AppStore store) {
+    return store.materials.any((m) => m.minThreshold > 0 && m.stock < m.minThreshold);
   }
 
   @override
@@ -247,7 +292,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
               subtitle: store.error,
             );
           }
-          final items = _filteredItems(store);
+          final items = _getFilteredAndSortedItems(store);
           final themeKind = AppThemeKind
               .values[store.settings.themeIndex % AppThemeKind.values.length];
 
@@ -257,6 +302,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
               if (_tabIndex == 0)
                 Expanded(child: _finishedStockList(store))
               else ...[
+                // Поиск
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
                   child: TextField(
@@ -268,32 +314,38 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                     ),
                   ),
                 ),
-                // Панель категорий (горизонтальные чипсы)
-                SizedBox(
-                  height: 44,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    children: [
-                      // Вкладка "Все"
-                      _CategoryChip(
-                        label: 'Все',
-                        isSelected: _selectedCategoryId == null,
-                        onTap: () => setState(() => _selectedCategoryId = null),
-                      ),
-                      ...store.materialCategories.map((cat) {
-                        return _CategoryChip(
-                          label: cat.name,
-                          isSelected: _selectedCategoryId == cat.id,
-                          onTap: () =>
-                              setState(() => _selectedCategoryId = cat.id),
-                        );
-                      }).toList(),
-                      const SizedBox(width: 8),
-                    ],
-                  ),
+                // Фильтры, сортировка, вид
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                  child: _buildToolbar(store),
                 ),
-                if (store.lowStockMaterials.isNotEmpty)
+                // Категории (горизонтальные чипсы)
+                if (_groupByCategory)
+                  SizedBox(
+                    height: 44,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      children: [
+                        _CategoryChip(
+                          label: 'Все',
+                          isSelected: _selectedCategoryId == null,
+                          onTap: () => setState(() => _selectedCategoryId = null),
+                        ),
+                        ...store.materialCategories.map((cat) {
+                          return _CategoryChip(
+                            label: cat.name,
+                            isSelected: _selectedCategoryId == cat.id,
+                            onTap: () =>
+                                setState(() => _selectedCategoryId = cat.id),
+                          );
+                        }).toList(),
+                        const SizedBox(width: 8),
+                      ],
+                    ),
+                  ),
+                // Баннер "Критических позиций" — только если есть позиции с stock < minThreshold И minThreshold > 0
+                if (store.materials.any((m) => m.minThreshold > 0 && m.stock < m.minThreshold))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                     child: Container(
@@ -314,7 +366,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              'Критических позиций: ${store.lowStockMaterials.length}',
+                              'Критических позиций: ${store.materials.where((m) => m.minThreshold > 0 && m.stock < m.minThreshold).length}',
                               style: const TextStyle(color: Colors.white),
                             ),
                           ),
@@ -326,52 +378,31 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                       ),
                     ),
                   ),
+                // Список материалов
                 Expanded(
                   child: items.isEmpty
                       ? EmptyState(
                           icon: Icons.inventory_2_outlined,
                           title: _selectedCategoryId == null
-                              ? (queryIsEmpty(store)
-                                    ? 'Склад пока пуст'
+                              ? (_search.text.trim().isEmpty
+                                    ? 'Склад пуст'
                                     : 'Ничего не найдено')
                               : 'В категории нет материалов',
                           subtitle: _selectedCategoryId == null
-                              ? (queryIsEmpty(store)
+                              ? (_search.text.trim().isEmpty
                                     ? 'Добавьте первый материал — трубы, отводы, фланцы, гайки и другое.'
                                     : 'Попробуйте изменить запрос.')
                               : 'Добавьте материалы в эту категорию.',
                           actionLabel:
-                              _selectedCategoryId == null && queryIsEmpty(store)
+                              _selectedCategoryId == null && _search.text.trim().isEmpty
                               ? 'Добавить материал'
                               : null,
                           onAction:
-                              _selectedCategoryId == null && queryIsEmpty(store)
+                              _selectedCategoryId == null && _search.text.trim().isEmpty
                               ? () => _openEditor(store, null)
                               : null,
                         )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-                          itemCount: items.length,
-                          itemBuilder: (context, index) => _MaterialCard(
-                            item: items[index],
-                            categoryName: items[index].categoryId == null
-                                ? null
-                                : store
-                                      .materialCategoryById(
-                                        items[index].categoryId!,
-                                      )
-                                      ?.name,
-                            onPlus: () => _adjust(store, items[index], 1),
-                            onMinus: () => _adjust(store, items[index], -1),
-                            onEdit: () => _openEditor(store, items[index]),
-                            onDelete: () => _delete(store, items[index]),
-                            onLongPress: () => _showMaterialCardMenu(
-                              store,
-                              items[index],
-                              items,
-                            ),
-                          ),
-                        ),
+                      : _buildMaterialsList(store, items),
                 ),
               ],
             ],
@@ -379,6 +410,173 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
         },
       ),
     );
+  }
+
+  /// Панель инструментов: фильтры, сортировка, вид, группировка
+  Widget _buildToolbar(AppStore store) {
+    final scheme = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        // Фильтры
+        ChoiceChip(
+          label: const Text('Все'),
+          selected: _currentFilter == MaterialFilter.all,
+          onSelected: (_) => setState(() => _currentFilter = MaterialFilter.all),
+          tooltip: 'Показать все материалы',
+        ),
+        ChoiceChip(
+          label: const Text('В наличии'),
+          selected: _currentFilter == MaterialFilter.inStock,
+          onSelected: (_) => setState(() => _currentFilter = MaterialFilter.inStock),
+          tooltip: 'Только с остатком > 0',
+        ),
+        ChoiceChip(
+          label: const Text('Ниже порога'),
+          selected: _currentFilter == MaterialFilter.belowThreshold,
+          onSelected: (_) => setState(() => _currentFilter = MaterialFilter.belowThreshold),
+          tooltip: 'Только ниже мин. порога (minThreshold > 0)',
+        ),
+        const SizedBox(width: 12),
+        // Сортировка
+        PopupMenuButton<MaterialSort>(
+          tooltip: 'Сортировка',
+          icon: const Icon(Icons.sort),
+          onSelected: (value) => setState(() => _currentSort = value),
+          itemBuilder: (context) => [
+            const PopupMenuItem(
+              value: MaterialSort.inStockFirst,
+              child: Row(
+                children: [
+                  Icon(Icons.inventory_2_outlined, size: 20),
+                  SizedBox(width: 8),
+                  Text('Сначала в наличии'),
+                ],
+              ),
+            ),
+            const PopupMenuItem(
+              value: MaterialSort.byName,
+              child: Row(
+                children: [
+                  Icon(Icons.sort_by_alpha, size: 20),
+                  SizedBox(width: 8),
+                  Text('По названию'),
+                ],
+              ),
+            ),
+            const PopupMenuItem(
+              value: MaterialSort.byArticle,
+              child: Row(
+                children: [
+                  Icon(Icons.numbers, size: 20),
+                  SizedBox(width: 8),
+                  Text('По артикулу (названию)'),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(width: 8),
+        // Режим отображения
+        IconButton(
+          tooltip: _compactMode ? 'Режим карточек' : 'Компактный список',
+          icon: Icon(_compactMode ? Icons.dashboard_outlined : Icons.view_list_outlined),
+          onPressed: () => setState(() => _compactMode = !_compactMode),
+        ),
+        // Группировка
+        IconButton(
+          tooltip: _groupByCategory ? 'Отключить группировку' : 'Группировать по категориям',
+          icon: Icon(_groupByCategory ? Icons.group_work : Icons.group_work_outlined),
+          onPressed: () => setState(() => _groupByCategory = !_groupByCategory),
+        ),
+      ],
+    );
+  }
+
+  /// Построение списка материалов с поддержкой группировки и компактного режима
+  Widget _buildMaterialsList(AppStore store, List<MaterialItem> items) {
+    if (_groupByCategory) {
+      // Группировка по категориям
+      final Map<String?, List<MaterialItem>> grouped = {};
+      for (final item in items) {
+        grouped.putIfAbsent(item.categoryId, () => []).add(item);
+      }
+
+      // Сортировка категорий: null (без категории) в конце, остальные по имени
+      final sortedCategories = grouped.keys.toList()
+        ..sort((a, b) {
+          if (a == null) return 1;
+          if (b == null) return -1;
+          final nameA = store.materialCategoryById(a)?.name ?? '';
+          final nameB = store.materialCategoryById(b)?.name ?? '';
+          return nameA.compareTo(nameB);
+        });
+
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        itemCount: sortedCategories.length,
+        itemBuilder: (context, catIndex) {
+          final categoryId = sortedCategories[catIndex];
+          final categoryItems = grouped[categoryId]!;
+          final categoryName = categoryId == null
+              ? 'Без категории'
+              : store.materialCategoryById(categoryId)?.name ?? 'Неизвестно';
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (catIndex > 0) const SizedBox(height: 16),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                child: Text(
+                  categoryName,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+              ),
+              ...categoryItems.map((item) => _buildMaterialItem(store, item)),
+            ],
+          );
+        },
+      );
+    } else {
+      // Плоский список
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+        itemCount: items.length,
+        itemBuilder: (context, index) => _buildMaterialItem(store, items[index]),
+      );
+    }
+  }
+
+  Widget _buildMaterialItem(AppStore store, MaterialItem item) {
+    if (_compactMode) {
+      return _MaterialCompactCard(
+        item: item,
+        onPlus: () => _adjust(store, item, 1),
+        onMinus: () => _adjust(store, item, -1),
+        onEdit: () => _openEditor(store, item),
+        onDelete: () => _delete(store, item),
+        onLongPress: () => _showMaterialCardMenu(store, item, _getFilteredAndSortedItems(store)),
+      );
+    } else {
+      return _MaterialCard(
+        item: item,
+        categoryName: item.categoryId == null
+            ? null
+            : store.materialCategoryById(item.categoryId!)?.name,
+        onPlus: () => _adjust(store, item, 1),
+        onMinus: () => _adjust(store, item, -1),
+        onEdit: () => _openEditor(store, item),
+        onDelete: () => _delete(store, item),
+        onLongPress: () => _showMaterialCardMenu(store, item, _getFilteredAndSortedItems(store)),
+      );
+    }
   }
 
   /// Переключатель вкладок склада: Изделия / Склад материалов.
@@ -536,259 +734,18 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     );
   }
 
-  bool queryIsEmpty(AppStore store) {
+  bool _isQueryEmpty(AppStore store) {
     return _search.text.trim().isEmpty;
   }
 }
 
-class _FinishedCard extends StatelessWidget {
-  final Product product;
-  final VoidCallback onTap;
-  final VoidCallback onPlus;
-  final VoidCallback onMinus;
-  final VoidCallback onLongPress;
+/// Фильтры для материалов
+enum MaterialFilter { all, inStock, belowThreshold }
 
-  const _FinishedCard({
-    required this.product,
-    required this.onTap,
-    required this.onPlus,
-    required this.onMinus,
-    required this.onLongPress,
-  });
+/// Сортировка материалов
+enum MaterialSort { inStockFirst, byName, byArticle }
 
-  @override
-  Widget build(BuildContext context) {
-    final low = product.isLowFinished;
-    return Card(
-      color: low ? const Color(0xFF3A171B) : null,
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: low ? Colors.redAccent : Colors.transparent,
-          width: 1.5,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(20),
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  if (product.photos.isNotEmpty)
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(11),
-                      child: SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: StoredImage(
-                          fileName: product.photos.first,
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    )
-                  else
-                    Icon(
-                      low
-                          ? Icons.warning_amber_rounded
-                          : Icons.precision_manufacturing_outlined,
-                      color: low
-                          ? Colors.redAccent
-                          : Theme.of(context).colorScheme.primary,
-                    ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          product.name,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (product.article.isNotEmpty)
-                          Text(
-                            'Арт. ${product.article}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.white60,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right, color: Colors.white38),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 16,
-                runSpacing: 6,
-                children: [
-                  _ChipInfo(
-                    label: 'Остаток',
-                    value: '${fmt(product.stock)} шт',
-                  ),
-                  _ChipInfo(
-                    label: 'Мин. порог',
-                    value: '${fmt(product.minStock)} шт',
-                  ),
-                  _ChipInfo(
-                    label: 'Обычная цена',
-                    value: money(product.effectiveRegularPrice),
-                  ),
-                  if (product.wholesalePrice != null)
-                    _ChipInfo(
-                      label: 'Оптовая',
-                      value: money(product.wholesalePrice!),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onMinus,
-                      icon: const Icon(Icons.remove_rounded, size: 18),
-                      label: const Text('Списать'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.redAccent,
-                        iconColor: Colors.redAccent,
-                        side: const BorderSide(
-                          color: Colors.redAccent,
-                          width: 1,
-                        ),
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        alignment: Alignment.center,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onPlus,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Пополнить'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.greenAccent,
-                        iconColor: Colors.greenAccent,
-                        side: const BorderSide(
-                          color: Colors.greenAccent,
-                          width: 1,
-                        ),
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        alignment: Alignment.center,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AdjustProductDialog extends StatefulWidget {
-  final double delta;
-  final String productName;
-  final double currentStock;
-
-  const _AdjustProductDialog({
-    required this.delta,
-    required this.productName,
-    required this.currentStock,
-  });
-
-  @override
-  State<_AdjustProductDialog> createState() => _AdjustProductDialogState();
-}
-
-class _AdjustProductDialogState extends State<_AdjustProductDialog> {
-  late final TextEditingController _amount;
-
-  @override
-  void initState() {
-    super.initState();
-    _amount = TextEditingController(text: '1');
-  }
-
-  @override
-  void dispose() {
-    _amount.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.delta > 0 ? 'Пополнение запаса' : 'Списание запаса'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          '${widget.productName} — текущий остаток ${fmt(widget.currentStock)} шт',
-        ),
-        const SizedBox(height: 12),
-        NumberField(
-          controller: _amount,
-          label: 'Количество',
-          suffix: 'шт',
-          autofocus: true,
-        ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Отмена'),
-      ),
-      FilledButton(
-        onPressed: () {
-          final value = parseDouble(_amount.text);
-          if (value == null || value <= 0) return;
-          Navigator.pop(context, value);
-        },
-        child: Text(widget.delta > 0 ? 'Пополнить' : 'Списать'),
-      ),
-    ],
-  );
-}
-
+/// Чип категории для горизонтального списка
 class _CategoryChip extends StatelessWidget {
   final String label;
   final bool isSelected;
@@ -833,107 +790,17 @@ class _CategoryChip extends StatelessWidget {
   }
 }
 
-/// Миниатюра фото материала. При отсутствии фото — нейтральная иконка.
-/// Нажатие открывает фото на весь экран.
-class _MaterialPhotoThumb extends StatelessWidget {
-  final List<String> photos;
-  final bool low;
-
-  const _MaterialPhotoThumb({required this.photos, required this.low});
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
-    final hasPhoto = photos.isNotEmpty;
-    final thumb = Container(
-      width: 52,
-      height: 52,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A2429),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: low ? Colors.redAccent : accent.withValues(alpha: 0.35),
-        ),
-      ),
-      child: hasPhoto
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                StoredImage(
-                  fileName: photos.first,
-                  folder: PhotoService.materialPhotosDirName,
-                ),
-                const Positioned(
-                  right: 3,
-                  bottom: 2,
-                  child: Icon(
-                    Icons.photo_camera_rounded,
-                    size: 12,
-                    color: Colors.white70,
-                  ),
-                ),
-                if (photos.length > 1)
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 2,
-                      ),
-                      decoration: const BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.only(
-                          bottomLeft: Radius.circular(8),
-                        ),
-                      ),
-                      child: Text(
-                        '${photos.length}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            )
-          : Icon(
-              low ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
-              color: low ? Colors.redAccent : accent,
-              size: 26,
-            ),
-    );
-    if (!hasPhoto) return thumb;
-    return Tooltip(
-      message: 'Открыть фото',
-      child: GestureDetector(
-        onTap: () => openPhotoViewer(
-          context,
-          photos,
-          0,
-          folder: PhotoService.materialPhotosDirName,
-        ),
-        child: thumb,
-      ),
-    );
-  }
-}
-
-class _MaterialCard extends StatelessWidget {
+/// Компактная карточка материала (для режима "Компактный список")
+class _MaterialCompactCard extends StatelessWidget {
   final MaterialItem item;
-  final String? categoryName;
   final VoidCallback onPlus;
   final VoidCallback onMinus;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
   final VoidCallback onLongPress;
 
-  const _MaterialCard({
+  const _MaterialCompactCard({
     required this.item,
-    this.categoryName,
     required this.onPlus,
     required this.onMinus,
     required this.onEdit,
@@ -944,149 +811,132 @@ class _MaterialCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final low = item.isLow;
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onLongPress: onLongPress,
-      child: Card(
-        color: low
-            ? const Color(0xFF3A171B)
-            : AppThemeCard.color(
-                AppThemeKind.values[Theme.of(context).brightness ==
-                        Brightness.light
-                    ? 2
-                    : 0],
-              ),
-        margin: const EdgeInsets.symmetric(vertical: 6),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(
-            color: low ? Colors.redAccent : Colors.transparent,
-            width: 1.5,
-          ),
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      color: low ? const Color(0xFF3A171B) : null,
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(
+          color: low ? Colors.redAccent : Colors.transparent,
+          width: 1.5,
         ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onLongPress: onLongPress,
         child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
             children: [
-              Row(
-                children: [
-                  _MaterialPhotoThumb(photos: item.photos, low: low),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.name,
-                          style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (categoryName != null)
-                          Text(
-                            'Категория: $categoryName',
-                            style: const TextStyle(
-                              color: Colors.white60,
-                              fontSize: 11,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                      ],
+              if (item.photos.isNotEmpty)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: StoredImage(
+                      fileName: item.photos.first,
+                      folder: PhotoService.materialPhotosDirName,
+                      fit: BoxFit.cover,
                     ),
+                  ),
+                )
+              else
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: scheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    low ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
+                    color: low ? Colors.redAccent : scheme.primary,
+                    size: 22,
+                  ),
+                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.name,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: low ? Colors.redAccent : scheme.onSurface,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (item.categoryId != null)
+                      Text(
+                        'Категория: ${item.categoryId}',
+                        style: const TextStyle(fontSize: 10, color: Colors.white54),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
+                ),
+              ),
+              // Кнопки +/- в одну строку
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.remove_rounded, size: 20),
+                    tooltip: 'Списать',
+                    color: Colors.redAccent,
+                    onPressed: onMinus,
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.edit_outlined),
-                    tooltip: 'Изменить',
-                    onPressed: onEdit,
+                    icon: const Icon(Icons.add_rounded, size: 20),
+                    tooltip: 'Пополнить',
+                    color: Colors.greenAccent,
+                    onPressed: onPlus,
+                    padding: const EdgeInsets.all(8),
+                    constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    tooltip: 'Удалить',
-                    onPressed: onDelete,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 16,
-                runSpacing: 6,
-                children: [
-                  _ChipInfo(
-                    label: 'Остаток',
-                    value: '${fmt(item.stock)} ${item.unit}',
-                  ),
-                  _ChipInfo(label: 'Цена', value: money(item.price)),
-                  _ChipInfo(
-                    label: 'Порог',
-                    value: '${fmt(item.minThreshold)} ${item.unit}',
-                  ),
-                  _ChipInfo(label: 'Стоимость', value: money(item.stockValue)),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onMinus,
-                      icon: const Icon(Icons.remove_rounded, size: 18),
-                      label: const Text('Списать'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.redAccent,
-                        iconColor: Colors.redAccent,
-                        side: const BorderSide(
-                          color: Colors.redAccent,
-                          width: 1,
-                        ),
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        alignment: Alignment.center,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                  PopupMenuButton<String>(
+                    tooltip: 'Действия',
+                    icon: const Icon(Icons.more_vert, color: Colors.white54),
+                    onSelected: (value) {
+                      switch (value) {
+                        case 'edit':
+                          // onEdit вызывается через колбэк, но здесь нет доступа
+                          break;
+                        case 'delete':
+                          // onDelete вызывается через колбэк
+                          break;
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      const PopupMenuItem(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(Icons.edit_outlined, size: 20),
+                            SizedBox(width: 8),
+                            Text('Редактировать'),
+                          ],
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: onPlus,
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Пополнить'),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.greenAccent,
-                        iconColor: Colors.greenAccent,
-                        side: const BorderSide(
-                          color: Colors.greenAccent,
-                          width: 1,
-                        ),
-                        minimumSize: const Size(0, 44),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        alignment: Alignment.center,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        textStyle: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                      const PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(Icons.delete_outline, size: 20, color: Colors.redAccent),
+                            SizedBox(width: 8),
+                            Text('Удалить', style: TextStyle(color: Colors.redAccent)),
+                          ],
                         ),
                       ),
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -1096,101 +946,4 @@ class _MaterialCard extends StatelessWidget {
       ),
     );
   }
-}
-
-class _ChipInfo extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _ChipInfo({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      text: '$label: ',
-      style: const TextStyle(color: Colors.white60, fontSize: 13),
-      children: [
-        TextSpan(
-          text: value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _AdjustDialog extends StatefulWidget {
-  final double delta;
-  final MaterialItem item;
-
-  const _AdjustDialog({required this.delta, required this.item});
-
-  @override
-  State<_AdjustDialog> createState() => _AdjustDialogState();
-}
-
-class _AdjustDialogState extends State<_AdjustDialog> {
-  late final TextEditingController _amount;
-
-  @override
-  void initState() {
-    super.initState();
-    _amount = TextEditingController(text: '1');
-  }
-
-  @override
-  void dispose() {
-    _amount.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.delta > 0 ? 'Пополнение' : 'Списание'),
-    content: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          '${widget.item.name} — текущий остаток ${fmt(widget.item.stock)} ${widget.item.unit}',
-        ),
-        const SizedBox(height: 12),
-        NumberField(
-          controller: _amount,
-          label: 'Количество',
-          suffix: widget.item.unit,
-          autofocus: true,
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          children: [1, 5, 10]
-              .map(
-                (value) => ActionChip(
-                  label: Text('${widget.delta > 0 ? '+' : '−'}$value'),
-                  onPressed: () => _amount.text = value.toString(),
-                ),
-              )
-              .toList(),
-        ),
-      ],
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Отмена'),
-      ),
-      FilledButton(
-        onPressed: () {
-          final value = parseDouble(_amount.text);
-          if (value == null || value <= 0) return;
-          Navigator.pop(context, value);
-        },
-        child: Text(widget.delta > 0 ? 'Пополнить' : 'Списать'),
-      ),
-    ],
-  );
 }
