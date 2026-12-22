@@ -947,3 +947,658 @@ class _MaterialCompactCard extends StatelessWidget {
     );
   }
 }
+
+/// Карточка изделия (вкладка «Изделия»)
+class _FinishedCard extends StatelessWidget {
+  final Product product;
+  final VoidCallback onTap;
+  final VoidCallback onPlus;
+  final VoidCallback onMinus;
+  final VoidCallback onLongPress;
+
+  const _FinishedCard({
+    required this.product,
+    required this.onTap,
+    required this.onPlus,
+    required this.onMinus,
+    required this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final low = product.isLowFinished;
+    return Card(
+      color: low ? const Color(0xFF3A171B) : null,
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: low ? Colors.redAccent : Colors.transparent,
+          width: 1.5,
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (product.photos.isNotEmpty)
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(11),
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: StoredImage(
+                          fileName: product.photos.first,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    )
+                  else
+                    Icon(
+                      low
+                          ? Icons.warning_amber_rounded
+                          : Icons.precision_manufacturing_outlined,
+                      color: low
+                          ? Colors.redAccent
+                          : Theme.of(context).colorScheme.primary,
+                    ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          product.name,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (product.article.isNotEmpty)
+                          Text(
+                            'Арт. ${product.article}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white60,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right, color: Colors.white38),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                children: [
+                  _ChipInfo(
+                    label: 'Остаток',
+                    value: '${fmt(product.stock)} шт',
+                  ),
+                  _ChipInfo(
+                    label: 'Мин. порог',
+                    value: '${fmt(product.minStock)} шт',
+                  ),
+                  _ChipInfo(
+                    label: 'Обычная цена',
+                    value: money(product.effectiveRegularPrice),
+                  ),
+                  if (product.wholesalePrice != null)
+                    _ChipInfo(
+                      label: 'Оптовая',
+                      value: money(product.wholesalePrice!),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onMinus,
+                      icon: const Icon(Icons.remove_rounded, size: 18),
+                      label: const Text('Списать'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                        iconColor: Colors.redAccent,
+                        side: const BorderSide(
+                          color: Colors.redAccent,
+                          width: 1,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        alignment: Alignment.center,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onPlus,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Пополнить'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.greenAccent,
+                        iconColor: Colors.greenAccent,
+                        side: const BorderSide(
+                          color: Colors.greenAccent,
+                          width: 1,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        alignment: Alignment.center,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AdjustProductDialog extends StatefulWidget {
+  final double delta;
+  final String productName;
+  final double currentStock;
+
+  const _AdjustProductDialog({
+    required this.delta,
+    required this.productName,
+    required this.currentStock,
+  });
+
+  @override
+  State<_AdjustProductDialog> createState() => _AdjustProductDialogState();
+}
+
+class _AdjustProductDialogState extends State<_AdjustProductDialog> {
+  late final TextEditingController _amount;
+
+  @override
+  void initState() {
+    super.initState();
+    _amount = TextEditingController(text: '1');
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.delta > 0 ? 'Пополнение запаса' : 'Списание запаса'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${widget.productName} — текущий остаток ${fmt(widget.currentStock)} шт',
+        ),
+        const SizedBox(height: 12),
+        NumberField(
+          controller: _amount,
+          label: 'Количество',
+          suffix: 'шт',
+          autofocus: true,
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Отмена'),
+      ),
+      FilledButton(
+        onPressed: () {
+          final value = parseDouble(_amount.text);
+          if (value == null || value <= 0) return;
+          Navigator.pop(context, value);
+        },
+        child: Text(widget.delta > 0 ? 'Пополнить' : 'Списать'),
+      ),
+    ],
+  );
+}
+
+class _CategoryChip extends StatelessWidget {
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const _CategoryChip({
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(right: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? Theme.of(context).colorScheme.primary
+              : Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: isSelected
+                ? Theme.of(context).colorScheme.onPrimary
+                : Theme.of(context).colorScheme.onSurface,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Миниатюра фото материала. При отсутствии фото — нейтральная иконка.
+/// Нажатие открывает фото на весь экран.
+class _MaterialPhotoThumb extends StatelessWidget {
+  final List<String> photos;
+  final bool low;
+
+  const _MaterialPhotoThumb({required this.photos, required this.low});
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final hasPhoto = photos.isNotEmpty;
+    final thumb = Container(
+      width: 52,
+      height: 52,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A2429),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: low ? Colors.redAccent : accent.withValues(alpha: 0.35),
+        ),
+      ),
+      child: hasPhoto
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                StoredImage(
+                  fileName: photos.first,
+                  folder: PhotoService.materialPhotosDirName,
+                ),
+                const Positioned(
+                  right: 3,
+                  bottom: 2,
+                  child: Icon(
+                    Icons.photo_camera_rounded,
+                    size: 12,
+                    color: Colors.white70,
+                  ),
+                ),
+                if (photos.length > 1)
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.only(
+                          bottomLeft: Radius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        '${photos.length}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            )
+          : Icon(
+              low ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
+              color: low ? Colors.redAccent : accent,
+              size: 26,
+            ),
+    );
+    if (!hasPhoto) return thumb;
+    return Tooltip(
+      message: 'Открыть фото',
+      child: GestureDetector(
+        onTap: () => openPhotoViewer(
+          context,
+          photos,
+          0,
+          folder: PhotoService.materialPhotosDirName,
+        ),
+        child: thumb,
+      ),
+    );
+  }
+}
+
+class _MaterialCard extends StatelessWidget {
+  final MaterialItem item;
+  final String? categoryName;
+  final VoidCallback onPlus;
+  final VoidCallback onMinus;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final VoidCallback onLongPress;
+
+  const _MaterialCard({
+    required this.item,
+    this.categoryName,
+    required this.onPlus,
+    required this.onMinus,
+    required this.onEdit,
+    required this.onDelete,
+    required this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final low = item.isLow;
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onLongPress: onLongPress,
+      child: Card(
+        color: low
+            ? const Color(0xFF3A171B)
+            : AppThemeCard.color(
+                AppThemeKind.values[Theme.of(context).brightness ==
+                        Brightness.light
+                    ? 2
+                    : 0],
+              ),
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: low ? Colors.redAccent : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _MaterialPhotoThumb(photos: item.photos, low: low),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.name,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (categoryName != null)
+                          Text(
+                            'Категория: $categoryName',
+                            style: const TextStyle(
+                              color: Colors.white60,
+                              fontSize: 11,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: 'Изменить',
+                    onPressed: onEdit,
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    tooltip: 'Удалить',
+                    onPressed: onDelete,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 16,
+                runSpacing: 6,
+                children: [
+                  _ChipInfo(
+                    label: 'Остаток',
+                    value: '${fmt(item.stock)} ${item.unit}',
+                  ),
+                  _ChipInfo(label: 'Цена', value: money(item.price)),
+                  _ChipInfo(
+                    label: 'Порог',
+                    value: '${fmt(item.minThreshold)} ${item.unit}',
+                  ),
+                  _ChipInfo(label: 'Стоимость', value: money(item.stockValue)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onMinus,
+                      icon: const Icon(Icons.remove_rounded, size: 18),
+                      label: const Text('Списать'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.redAccent,
+                        iconColor: Colors.redAccent,
+                        side: const BorderSide(
+                          color: Colors.redAccent,
+                          width: 1,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        alignment: Alignment.center,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: onPlus,
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Пополнить'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.greenAccent,
+                        iconColor: Colors.greenAccent,
+                        side: const BorderSide(
+                          color: Colors.greenAccent,
+                          width: 1,
+                        ),
+                        minimumSize: const Size(0, 44),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        alignment: Alignment.center,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ChipInfo extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _ChipInfo({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      text: '$label: ',
+      style: const TextStyle(color: Colors.white60, fontSize: 13),
+      children: [
+        TextSpan(
+          text: value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _AdjustDialog extends StatefulWidget {
+  final double delta;
+  final MaterialItem item;
+
+  const _AdjustDialog({required this.delta, required this.item});
+
+  @override
+  State<_AdjustDialog> createState() => _AdjustDialogState();
+}
+
+class _AdjustDialogState extends State<_AdjustDialog> {
+  late final TextEditingController _amount;
+
+  @override
+  void initState() {
+    super.initState();
+    _amount = TextEditingController(text: '1');
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.delta > 0 ? 'Пополнение' : 'Списание'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${widget.item.name} — текущий остаток ${fmt(widget.item.stock)} ${widget.item.unit}',
+        ),
+        const SizedBox(height: 12),
+        NumberField(
+          controller: _amount,
+          label: 'Количество',
+          suffix: widget.item.unit,
+          autofocus: true,
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [1, 5, 10]
+              .map(
+                (value) => ActionChip(
+                  label: Text('${widget.delta > 0 ? '+' : '−'}$value'),
+                  onPressed: () => _amount.text = value.toString(),
+                ),
+              )
+              .toList(),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Отмена'),
+      ),
+      FilledButton(
+        onPressed: () {
+          final value = parseDouble(_amount.text);
+          if (value == null || value <= 0) return;
+          Navigator.pop(context, value);
+        },
+        child: Text(widget.delta > 0 ? 'Пополнить' : 'Списать'),
+      ),
+    ],
+  );
+}

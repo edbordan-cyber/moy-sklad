@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
@@ -61,6 +60,9 @@ class MaterialImportService {
       // 4. Импортируем материалы
       final materialsJson = data['materials'] as List<dynamic>;
       for (final matJson in materialsJson) {
+        final photoNamesStr = matJson['photo_names'] as String;
+        final photosList = photoNamesStr.isEmpty ? <String>[] : [photoNamesStr];
+
         final material = MaterialItem(
           id: matJson['id'] as String,
           name: matJson['name'] as String,
@@ -69,10 +71,8 @@ class MaterialImportService {
           price: (matJson['price'] as num).toDouble(),
           minThreshold: (matJson['min_threshold'] as num).toDouble(),
           categoryId: matJson['category_id'] as String?,
-          photoNames: (matJson['photo_names'] as String).isEmpty
-              ? ''
-              : matJson['photo_names'] as String,
-          compatTags: matJson['compat_tags'] as String? ?? '',
+          photos: photosList,
+          compatibilityTags: matJson['compat_tags'] as String? ?? '',
           sortOrder: matJson['sort_order'] as int? ?? 0,
           createdAt: DateTime.fromMillisecondsSinceEpoch(matJson['created_at'] as int),
           updatedAt: DateTime.fromMillisecondsSinceEpoch(matJson['updated_at'] as int),
@@ -91,7 +91,7 @@ class MaterialImportService {
       // Получаем список файлов в директории ассетов
       final manifest = await rootBundle.loadString('AssetManifest.json');
       final manifestMap = jsonDecode(manifest) as Map<String, dynamic>;
-      
+
       final photoFiles = manifestMap.keys
           .where((path) => path.startsWith(_importPhotosDir))
           .toList();
@@ -102,7 +102,7 @@ class MaterialImportService {
           PhotoService.materialPhotosDirName,
           fileName,
         );
-        
+
         if (!await targetFile.exists()) {
           final data = await rootBundle.load(assetPath);
           await targetFile.writeAsBytes(data.buffer.asUint8List());
