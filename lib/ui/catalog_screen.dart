@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
@@ -924,7 +923,7 @@ class CatalogScreenState extends State<CatalogScreen> {
         actions: [
           IconButton(
             tooltip: _getViewModeTooltip(viewMode),
-            icon: _getViewModeIcon(viewMode),
+            icon: Icon(_getViewModeIcon(viewMode)),
             onPressed: () async {
               final store = context.read<AppStore>();
               int nextMode;
@@ -1676,7 +1675,7 @@ class _SelectorScreenState extends State<_SelectorScreen> {
                 ),
               ),
               onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
-              onSubmitted: (_) => _performSearch(),
+              onSubmitted: (_) {},
             ),
           ),
           
@@ -2242,5 +2241,4 @@ class GlassCard extends StatelessWidget {
       child: child,
     );
   }
-}
 }
