@@ -147,7 +147,7 @@ class CatalogScreenState extends State<CatalogScreen> {
             onTap: () => Navigator.pop(context, null),
           ),
           ...available.map((c) => ListTile(
-                leading: _folderIcon(c),
+                leading: _folderIcon(context, c),
                 title: Text(c.name),
                 onTap: () => Navigator.pop(context, c),
               )),
@@ -248,7 +248,7 @@ class CatalogScreenState extends State<CatalogScreen> {
             onTap: () => Navigator.pop(context, null),
           ),
           ...available.map((c) => ListTile(
-                leading: _folderIcon(c),
+                leading: _folderIcon(context, c),
                 title: Text(c.name),
                 onTap: () => Navigator.pop(context, c),
               )),
@@ -319,7 +319,7 @@ class CatalogScreenState extends State<CatalogScreen> {
             onTap: () => Navigator.pop(context, null),
           ),
           ...available.map((c) => ListTile(
-                leading: _folderIcon(c),
+                leading: _folderIcon(context, c),
                 title: Text(c.name),
                 onTap: () => Navigator.pop(context, c),
               )),
@@ -386,10 +386,11 @@ class CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
-  Widget _folderIcon(ProductCategory cat) {
+  Widget _folderIcon(BuildContext context, ProductCategory cat) {
     return FolderIcon(
-      icon: cat.icon,
+      iconKey: cat.icon,
       colorValue: cat.colorValue,
+      settings: context.read<AppStore>().settings,
       size: 20,
     );
   }
@@ -641,7 +642,7 @@ class CatalogScreenState extends State<CatalogScreen> {
     final scheme = Theme.of(context).colorScheme;
     final current = _current(store);
     final subCategories = store.productSubcategories(_currentCategoryId!);
-    final products = store.productsInCategory(_currentCategoryId!)
+    final products = store.productsInCategoryList(_currentCategoryId!)
         .where((p) => _matchesFilter(p, store))
         .toList();
     products.sort((a, b) => _sortComparator(store, a, b));
@@ -793,7 +794,7 @@ class CatalogScreenState extends State<CatalogScreen> {
                             setState(() => _currentCategoryId = c.id),
                         child: Row(
                           children: [
-                            _folderIcon(c),
+                            _folderIcon(context, c),
                             const SizedBox(width: 6),
                             Text(
                               c.name,
