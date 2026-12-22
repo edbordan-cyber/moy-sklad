@@ -189,7 +189,8 @@ class AppDatabase {
       updated_at INTEGER NOT NULL,
       category_id TEXT,
       photo_names TEXT NOT NULL DEFAULT '',
-      sort_order INTEGER NOT NULL DEFAULT 0
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      compat_tags TEXT NOT NULL DEFAULT ''
     )''',
     'CREATE INDEX IF NOT EXISTS idx_materials_name ON materials(name)',
     '''CREATE TABLE IF NOT EXISTS products (
@@ -200,7 +201,14 @@ class AppDatabase {
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       category_id TEXT,
-      sort_order INTEGER NOT NULL DEFAULT 0
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      article TEXT NOT NULL DEFAULT '',
+      regular_price REAL,
+      wholesale_price REAL,
+      compat_tags TEXT NOT NULL DEFAULT '',
+      stock REAL NOT NULL DEFAULT 0,
+      min_stock REAL NOT NULL DEFAULT 0,
+      compat_category_ids TEXT NOT NULL DEFAULT ''
     )''',
     '''CREATE TABLE IF NOT EXISTS components (
       id TEXT PRIMARY KEY,
@@ -261,6 +269,8 @@ class AppDatabase {
   ];
 
   /// Дополнительные таблицы для версии 2.
+  /// ВНИМАНИЕ: Создаём таблицы сразу со всеми колонками до v13,
+  /// чтобы onCreate не требовал ALTER TABLE (ассетная БД уже имеет v13).
   static const List<String> _schemaV2 = [
     '''CREATE TABLE IF NOT EXISTS material_categories (
       id TEXT PRIMARY KEY,
@@ -274,6 +284,12 @@ class AppDatabase {
       parent_id TEXT,
       level INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL,
+      icon TEXT DEFAULT 'folder',
+      color INTEGER,
+      make TEXT,
+      model TEXT,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      photo TEXT,
       FOREIGN KEY (parent_id) REFERENCES product_categories(id) ON DELETE CASCADE
     )''',
     'CREATE INDEX IF NOT EXISTS idx_product_categories_parent ON product_categories(parent_id)',
@@ -286,17 +302,19 @@ class AppDatabase {
       note TEXT NOT NULL DEFAULT '',
       is_paid INTEGER NOT NULL DEFAULT 0,
       is_shipping INTEGER NOT NULL DEFAULT 0,
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      pay_status TEXT NOT NULL DEFAULT 'unpaid',
+      avail_status TEXT NOT NULL DEFAULT 'in_stock',
+      material_id TEXT
     )''',
     'CREATE INDEX IF NOT EXISTS idx_order_items_shipping ON order_items(is_shipping)',
     'CREATE INDEX IF NOT EXISTS idx_order_items_created ON order_items(created_at)',
   ];
 
   /// Миграция версии 3: иконка и цвет папок каталога.
-  static const List<String> _schemaV3 = [
-    'ALTER TABLE product_categories ADD COLUMN icon TEXT',
-    'ALTER TABLE product_categories ADD COLUMN color INTEGER',
-  ];
+  /// Колонки уже включены в CREATE TABLE (_schemaV2), поэтому этот список пуст.
+  /// Оставлен для совместимости с onUpgrade старых БД.
+  static const List<String> _schemaV3 = const [];
 
   /// Новые колонки версии 4 (добавляются только при отсутствии).
   static const List<(String, String, String)> _v4Columns = [
