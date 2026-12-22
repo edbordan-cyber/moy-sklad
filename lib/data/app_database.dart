@@ -85,21 +85,30 @@ class AppDatabase {
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
         if (oldVersion < 2) {
-          // Новые таблицы.
+          // Новые таблицы (CREATE IF NOT EXISTS — безопасно).
           for (final sql in _schemaV2) {
             await db.execute(sql);
           }
-          // Новые колонки в существующих таблицах.
-          await db.execute('ALTER TABLE materials ADD COLUMN category_id TEXT');
-          await db.execute('ALTER TABLE products ADD COLUMN category_id TEXT');
-          await db.execute(
-            'ALTER TABLE app_settings ADD COLUMN theme_index INTEGER DEFAULT 0',
-          );
+          // Новые колонки в существующих таблицах — мягко через PRAGMA.
+          for (final (table, column, definition) in [
+            ('materials', 'category_id', 'TEXT'),
+            ('products', 'category_id', 'TEXT'),
+            ('app_settings', 'theme_index', 'INTEGER DEFAULT 0'),
+          ]) {
+            final info = await db.rawQuery('PRAGMA table_info($table)');
+            if (info.any((row) => row['name'] == column)) continue;
+            await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+          }
         }
-        // Миграция на версию 3: иконка и цвет папок каталога.
+        // Миграция на версию 3: иконка и цвет папок каталога — мягко.
         if (oldVersion < 3) {
-          for (final sql in _schemaV3) {
-            await db.execute(sql);
+          for (final (table, column, definition) in [
+            ('product_categories', 'icon', "TEXT DEFAULT 'folder'"),
+            ('product_categories', 'color', 'INTEGER'),
+          ]) {
+            final info = await db.rawQuery('PRAGMA table_info($table)');
+            if (info.any((row) => row['name'] == column)) continue;
+            await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
           }
         }
         // Миграция на версию 4: артикул, две цены, теги и связи совместимости.
