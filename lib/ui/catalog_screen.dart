@@ -1323,27 +1323,6 @@ class _FolderCard extends StatelessWidget {
     final brandAsset = !hasPhoto
         ? catalogBrandAssetForName(category.name)
         : null;
-    final coverFallback = Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            scheme.primary.withValues(alpha: 0.1),
-            scheme.secondary.withValues(alpha: 0.1),
-          ],
-        ),
-      ),
-      child: Center(
-        child: FolderIcon(
-          iconKey: category.icon,
-          colorValue: category.colorValue,
-          settings: context.read<AppStore>().settings,
-          size: 48,
-        ),
-      ),
-    );
-    final titleColorOverride = context.read<AppStore>().settings.textColor;
 
     return GestureDetector(
       // opaque: тап срабатывает по всей карточке, включая градиентный
@@ -1362,6 +1341,7 @@ class _FolderCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           child: Stack(
             children: [
+              // Left container: photo / icon (no text)
               AspectRatio(
                 aspectRatio: 16 / 9,
                 child: hasPhoto && photoAsset != null
@@ -1369,13 +1349,25 @@ class _FolderCard extends StatelessWidget {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            coverFallback,
+                            // Semi-transparent gradient for text readability
+                            Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.transparent,
+                                    Colors.black.withValues(alpha: 0.6),
+                                  ],
+                                ),
+                              ),
+                            ),
                             Padding(
                               padding: const EdgeInsets.all(8),
                               child: Image.asset(
                                 photoAsset,
                                 fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) => coverFallback,
+                                errorBuilder: (_, __, ___) => Container(),
                               ),
                             ),
                           ],
@@ -1392,81 +1384,76 @@ class _FolderCard extends StatelessWidget {
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
-                            coverFallback,
+                            Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.transparent,
+                                    Colors.black.withValues(alpha: 0.6),
+                                  ],
+                                ),
+                              ),
+                            ),
                             Padding(
                               padding: const EdgeInsets.all(8),
                               child: Image.asset(
                                 brandAsset,
                                 fit: BoxFit.contain,
-                                errorBuilder: (_, __, ___) => coverFallback,
+                                errorBuilder: (_, __, ___) => Container(),
                               ),
                             ),
                           ],
                         ),
                       )
-                    : coverFallback,
+                    : Container(
+                        // Empty state - just the tile background color
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                        ),
+                      ),
               ),
-              // Gradient overlay
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.transparent,
-                        Colors.black.withValues(alpha: 0.5),
+              // Right side: title and status below
+              Positioned(
+                left: 80,
+                right: 12,
+                top: 0,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Title row with edit button
+                    Row(
+                      children: [
+                        // Title: 2-3 line wrap, large contrast
+                        Expanded(
+                          child: Text(
+                            category.name,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurface,
+                              height: 1.2,
+                            ),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        // Compact edit button (opens edit form, doesn't interfere with onTap)
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined, size: 16, color: Colors.grey),
+                          tooltip: 'Редактировать',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                          onPressed: () => showProductCategoryForm(context, context.read<AppStore>(), category: category),
+                        ),
                       ],
                     ),
-                  ),
-                ),
-              ),
-              // Title
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: 12,
-                child: Text(
-                  category.name,
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: titleColorOverride != null
-                        ? Color(titleColorOverride)
-                        : Colors.white,
-                    shadows: const [
-                      Shadow(
-                        blurRadius: 4,
-                        color: Colors.black54,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              // Видимая кнопка действий папки (то же меню, что long-press).
-              Positioned(
-                top: 6,
-                right: 6,
-                child: Material(
-                  color: Colors.black45,
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    icon: const Icon(
-                      Icons.more_vert,
-                      color: Colors.white,
-                      size: 20,
-                    ),
-                    tooltip: 'Действия с папкой',
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 36,
-                      minHeight: 36,
-                    ),
-                    onPressed: onLongPress,
-                  ),
+                    const SizedBox(height: 2),
+                    // Status subtitle (empty by default, set by caller if needed)
+                    const Text(''),
+                  ],
                 ),
               ),
             ],
@@ -2554,7 +2541,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
                 Center(
                   // 17-я позиция EGR: аккуратная стандартная иконка-заглушка
                   // вместо отсутствующего PNG. У остальных марок PNG - только
-                  // картинка, название марки всегда подписано под ней.
+                  // картинка, название марки всегда под ней (2-3 строки).
                   child: hasCustomPhoto
                       ? Column(
                           mainAxisSize: MainAxisSize.min,
@@ -2577,20 +2564,19 @@ class _SelectorScreenState extends State<_SelectorScreen>
                                     ),
                             ),
                             const SizedBox(height: 4),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                              ),
+                            // Title: 2-3 line wrap, large contrast white
+                            Expanded(
                               child: Text(
                                 brand.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w700,
                                   color: _selText,
+                                  height: 1.3,
                                 ),
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
@@ -2609,20 +2595,19 @@ class _SelectorScreenState extends State<_SelectorScreen>
                                   _buildBrandFallback(brand),
                             ),
                             const SizedBox(height: 4),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                              ),
+                            // Title: 2-3 line wrap, large contrast white
+                            Expanded(
                               child: Text(
                                 brand.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w700,
                                   color: _selText,
+                                  height: 1.3,
                                 ),
+                                maxLines: 3,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
@@ -2768,7 +2753,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
                               ? _SelectorColors.accent
                               : _SelectorColors.textPrimary,
                         ),
-                        maxLines: 1,
+                        maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                       ),
                       if (hasEngineChildren) ...[
@@ -2825,12 +2810,12 @@ class _SelectorScreenState extends State<_SelectorScreen>
             Text(
               model.name,
               style: const TextStyle(
-                fontSize: 9,
-                fontWeight: FontWeight.w600,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
                 color: _SelectorColors.textSecondary,
               ),
               textAlign: TextAlign.center,
-              maxLines: 2,
+              maxLines: 3,
             ),
           ],
         ),
