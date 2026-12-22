@@ -1019,6 +1019,11 @@ class AppDatabase {
       textSecondaryColor: values['text_secondary_color'] == null
           ? null
           : int.tryParse(values['text_secondary_color']!),
+      snowEnabled: values['snow_enabled'] == '1',
+      snowCount: double.tryParse(values['snow_count'] ?? '') ?? 60,
+      snowSize: double.tryParse(values['snow_size'] ?? '') ?? 4.0,
+      snowSpeed: double.tryParse(values['snow_speed'] ?? '') ?? 0.7,
+      snowOpacity: double.tryParse(values['snow_opacity'] ?? '') ?? 0.7,
     );
   }
 
@@ -1101,7 +1106,12 @@ class AppDatabase {
       'value': settings.historyAutoRefresh ? '1' : '0',
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     await _saveFxSettings(db, settings);
-    await _saveBackgroundSettings(db, settings);
+        await _saveBackgroundSettings(db, settings);
+    await db.insert('app_settings', {'key': 'snow_enabled', 'value': settings.snowEnabled ? '1' : '0'}, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('app_settings', {'key': 'snow_count', 'value': settings.snowCount.toString()}, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('app_settings', {'key': 'snow_size', 'value': settings.snowSize.toString()}, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('app_settings', {'key': 'snow_speed', 'value': settings.snowSpeed.toString()}, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('app_settings', {'key': 'snow_opacity', 'value': settings.snowOpacity.toString()}, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   /// Запись/удаление настроек фона.

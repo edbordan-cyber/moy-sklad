@@ -29,7 +29,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   final _search = TextEditingController();
   final _finishedSearch = TextEditingController();
   String? _selectedCategoryId;
-  int _tabIndex = 0; // 0 — Готовый запас, 1 — Склад материалов
+  int _tabIndex = 0; // 0 — Изделия, 1 — Склад материалов
 
   @override
   void dispose() {
@@ -381,7 +381,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     );
   }
 
-  /// Переключатель вкладок склада: Готовый запас / Склад материалов.
+  /// Переключатель вкладок склада: Изделия / Склад материалов.
   Widget _warehouseTabs() {
     Widget tab(String label, int index) {
       final selected = _tabIndex == index;
@@ -415,7 +415,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
       child: Row(
-        children: [tab('Готовый запас', 0), tab('Склад материалов', 1)],
+        children: [tab('Изделия', 0), tab('Склад материалов', 1)],
       ),
     );
   }
@@ -498,7 +498,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Готовых изделий ниже порога: ${store.lowFinishedProducts.length}',
+                      'Изделий ниже порога: ${store.lowFinishedProducts.length}',
                       style: const TextStyle(color: Colors.white),
                     ),
                   ),
@@ -510,8 +510,8 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
           child: items.isEmpty
               ? const EmptyState(
                   icon: Icons.inventory_2_outlined,
-                  title: 'Готовых изделий пока нет',
-                  subtitle: 'Произведите изделие в каталоге — оно появится здесь с остатком.',
+                  title: 'Изделий пока нет',
+                  subtitle: 'Добавьте изделие в каталоге или на складе — оно появится здесь с остатком.',
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),

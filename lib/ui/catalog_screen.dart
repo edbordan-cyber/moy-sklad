@@ -294,43 +294,21 @@ class CatalogScreenState extends State<CatalogScreen> {
     if (action == 'move') {
       await _moveProductToFolder(store, product);
     } else if (action == 'delete') {
-      // Внутри папки — предлагаем choix: убрать из папки или удалить полностью.
+      // Внутри папки: удаляем ТОЛЬКО привязку к этой папке. Сам товар,
+      // его остатки, цены и данные во вкладке «Изделия» остаются.
       if (_currentCategoryId != null) {
-        final folderAction = await showDialog<String>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Удаление изделия'),
-            content: Text('Выберите действие для «${product.name}»:'),
-            contentPadding: const EdgeInsets.all(16),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext, 'cancel'),
-                child: const Text('Отмена'),
-              ),
-              FilledButton.tonal(
-                onPressed: () =>
-                    Navigator.pop(dialogContext, 'remove_from_folder'),
-                child: const Text('Убрать из папки'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, 'delete_full'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: Colors.redAccent,
-                  foregroundColor: Colors.white,
-                ),
-                child: const Text('Удалить полностью'),
-              ),
-            ],
-          ),
+        final ok = await confirmAction(
+          context,
+          title: 'Убрать из папки?',
+          message:
+              '«${product.name}» будет убрано из этой папки каталога. Товар останется на складе в разделе "Изделия".',
+          confirmLabel: 'Убрать из папки',
+          danger: false,
         );
-        if (!mounted) return;
-        if (folderAction == 'remove_from_folder') {
-          await _removeProductFromFolder(store, product);
-        } else if (folderAction == 'delete_full') {
-          await _deleteProductFromCatalog(store, product);
-        }
+        if (!ok || !mounted) return;
+        await _removeProductFromFolder(store, product);
       } else {
-        // Вне папки (поиск, корень) — сразу полное удаление с подтверждением.
+        // Вне папки (поиск, корень) — полное удаление с подтверждением.
         await _deleteProductFromCatalog(store, product);
       }
     }

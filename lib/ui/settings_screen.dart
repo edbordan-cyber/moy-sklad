@@ -156,6 +156,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+
+  Widget _snowSlider({
+    required BuildContext context,
+    required String label,
+    required double value,
+    required double min,
+    required double max,
+    required int divisions,
+    required String display,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
+              Text(display, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+            ],
+          ),
+          Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            divisions: divisions,
+            label: display,
+            onChanged: onChanged,
+          ),
+        ],
+      ),
+    );
+  }
   Future<void> _pickSound(AppStore store) async {
     try {
       final picked = await PhotoService.instance.pickAudioFile();
@@ -1042,6 +1076,68 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         style: TextStyle(color: Colors.white54, fontSize: 12),
                       ),
                     ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 24),
+              const SectionTitle('Снегопад'),
+              const SizedBox(height: 10),
+              Card(
+                color: AppThemeCard.color(currentTheme),
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      secondary: const Icon(Icons.ac_unit),
+                      title: const Text('Падающие снежинки'),
+                      subtitle: const Text('Зимняя анимация поверх экранов приложения'),
+                      value: settings.snowEnabled,
+                      onChanged: (v) async {
+                        await store.updateSettings(settings.copyWith(snowEnabled: v));
+                      },
+                    ),
+                    if (settings.snowEnabled) ...[
+                      _snowSlider(
+                        context: context,
+                        label: 'Количество снежинок',
+                        value: settings.snowCount,
+                        min: 20,
+                        max: 200,
+                        divisions: 18,
+                        display: settings.snowCount.round().toString(),
+                        onChanged: (v) => store.updateSettings(settings.copyWith(snowCount: v)),
+                      ),
+                      _snowSlider(
+                        context: context,
+                        label: 'Размер снежинок',
+                        value: settings.snowSize,
+                        min: 2,
+                        max: 10,
+                        divisions: 16,
+                        display: settings.snowSize.toStringAsFixed(1),
+                        onChanged: (v) => store.updateSettings(settings.copyWith(snowSize: v)),
+                      ),
+                      _snowSlider(
+                        context: context,
+                        label: 'Скорость падения',
+                        value: settings.snowSpeed,
+                        min: 0.2,
+                        max: 2.0,
+                        divisions: 18,
+                        display: settings.snowSpeed.toStringAsFixed(2),
+                        onChanged: (v) => store.updateSettings(settings.copyWith(snowSpeed: v)),
+                      ),
+                      _snowSlider(
+                        context: context,
+                        label: 'Прозрачность (видимость)',
+                        value: settings.snowOpacity,
+                        min: 0.1,
+                        max: 1.0,
+                        divisions: 18,
+                        display: '${(settings.snowOpacity * 100).round()}%',
+                        onChanged: (v) => store.updateSettings(settings.copyWith(snowOpacity: v)),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                   ],
                 ),
               ),

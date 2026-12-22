@@ -300,7 +300,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         value: money(product.cost),
                       ),
                       _MoneyRow(
-                        label: 'Готовый запас',
+                        label: 'Остаток (Изделия)',
                         value:
                             '${fmt(product.stock)} шт • мин. ${fmt(product.minStock)}',
                         color: product.isLowFinished ? Colors.redAccent : null,

@@ -181,7 +181,7 @@ class Product {
     this.workItems = const [],
   });
 
-  /// Готовый запас достиг минимального порога или ушёл в минус.
+  /// Остаток изделия достиг минимального порога или ушёл в минус.
   bool get isLowFinished => stock <= minStock;
 
   List<String> get tagList => parseTags(compatibilityTags);

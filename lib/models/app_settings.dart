@@ -81,6 +81,19 @@ class AppSettings {
   /// Второстепенный цвет текста (ARGB). null — цвет темы.
   final int? textSecondaryColor;
 
+  // ---------------------------------------------------------------- снегопад
+
+  /// Анимация падающих снежинок поверх экранов приложения.
+  final bool snowEnabled;
+  /// Количество снежинок (20..200).
+  final double snowCount;
+  /// Размер снежинок (2..10).
+  final double snowSize;
+  /// Скорость падения (0.2..2.0).
+  final double snowSpeed;
+  /// Прозрачность снежинок (0.1..1.0).
+  final double snowOpacity;
+
   const AppSettings({
     this.ringtone = RingtoneKind.alarm,
     this.soundFile,
@@ -104,6 +117,11 @@ class AppSettings {
     this.buttonColor,
     this.textColor,
     this.textSecondaryColor,
+    this.snowEnabled = false,
+    this.snowCount = 60,
+    this.snowSize = 4.0,
+    this.snowSpeed = 0.7,
+    this.snowOpacity = 0.7,
   });
 
   AppSettings copyWith({
@@ -136,6 +154,11 @@ class AppSettings {
     bool clearButtonColor = false,
     bool clearTextColor = false,
     bool clearTextSecondaryColor = false,
+    bool? snowEnabled,
+    double? snowCount,
+    double? snowSize,
+    double? snowSpeed,
+    double? snowOpacity,
   }) => AppSettings(
     ringtone: ringtone ?? this.ringtone,
     soundFile: clearSoundFile ? null : (soundFile ?? this.soundFile),
@@ -165,6 +188,11 @@ class AppSettings {
     textSecondaryColor: clearTextSecondaryColor
         ? null
         : (textSecondaryColor ?? this.textSecondaryColor),
+    snowEnabled: snowEnabled ?? this.snowEnabled,
+    snowCount: snowCount ?? this.snowCount,
+    snowSize: snowSize ?? this.snowSize,
+    snowSpeed: snowSpeed ?? this.snowSpeed,
+    snowOpacity: snowOpacity ?? this.snowOpacity,
   );
 
   /// Есть ли пользовательская настройка градиента.

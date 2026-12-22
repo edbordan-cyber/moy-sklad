@@ -6,6 +6,7 @@ import 'data/app_store.dart';
 import 'services/alert_controller.dart';
 import 'theme.dart';
 import 'ui/app_shell.dart';
+import 'ui/snow_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -46,19 +47,21 @@ class MoySkladApp extends StatelessWidget {
           // устройствах это вызывает зависание UI при включённом градиенте.
           builder: (context, child) {
             final content = child ?? const SizedBox.shrink();
-            if (background == null) return content;
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                RepaintBoundary(
-                  child: DecoratedBox(
-                    decoration: background,
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-                content,
-              ],
-            );
+            final body = background == null
+                ? content
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      RepaintBoundary(
+                        child: DecoratedBox(
+                          decoration: background,
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                      content,
+                    ],
+                  );
+            return SnowOverlay(child: body);
           },
           home: const AppShell(),
         );
