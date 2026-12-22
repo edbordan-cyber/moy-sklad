@@ -745,7 +745,7 @@ class CatalogScreenState extends State<CatalogScreen> {
     if (current == null) return const SizedBox.shrink();
 
     final chain = <ProductCategory>[];
-    var cursor = current;
+    ProductCategory? cursor = current;
     while (cursor != null) {
       chain.insert(0, cursor);
       cursor = cursor.parentId != null
@@ -1061,8 +1061,9 @@ class _FolderCard extends StatelessWidget {
                         ),
                         child: Center(
                           child: FolderIcon(
-                            icon: category.icon,
+                            iconKey: category.icon,
                             colorValue: category.colorValue,
+                            settings: context.read<AppStore>().settings,
                             size: 48,
                           ),
                         ),
@@ -1697,8 +1698,9 @@ class _SelectorScreenState extends State<_SelectorScreen>
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         FolderIcon(
-          icon: brand.icon,
+          iconKey: brand.icon,
           colorValue: brand.colorValue,
+          settings: context.read<AppStore>().settings,
           size: 36,
         ),
         const SizedBox(height: 4),
@@ -1826,8 +1828,9 @@ class _SelectorScreenState extends State<_SelectorScreen>
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             FolderIcon(
-              icon: model.icon,
+              iconKey: model.icon,
               colorValue: model.colorValue,
+              settings: context.read<AppStore>().settings,
               size: 28,
             ),
             const SizedBox(height: 2),
