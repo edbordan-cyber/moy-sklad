@@ -41,6 +41,15 @@ class AppSettings {
   /// Отображение каталога: 0 — плитка (карточки), 1 — список (компактные строки).
   final int catalogViewMode;
 
+  /// Фильтр каталога: 0 — все, 1 — в наличии, 2 — ниже порога.
+  final int catalogFilter;
+
+  /// Сортировка каталога: 0 — по умолчанию, 1 — в наличии → артикул, 2 — артикул, 3 — название.
+  final int catalogSort;
+
+  /// Компактный вид каталога.
+  final bool catalogCompactView;
+
   /// История: мгновенное обновление списка (true) или ручной режим (false).
   final bool historyAutoRefresh;
 
@@ -105,6 +114,9 @@ class AppSettings {
     this.gradientStartColor,
     this.gradientEndColor,
     this.catalogViewMode = 0,
+    this.catalogFilter = 0,
+    this.catalogSort = 0,
+    this.catalogCompactView = false,
     this.historyAutoRefresh = true,
     this.strictMode = false,
     this.glassEffect = true,
@@ -138,6 +150,9 @@ class AppSettings {
     int? gradientEndColor,
     bool clearGradientColors = false,
     int? catalogViewMode,
+    int? catalogFilter,
+    int? catalogSort,
+    bool? catalogCompactView,
     bool? historyAutoRefresh,
     bool? strictMode,
     bool? glassEffect,
@@ -174,6 +189,9 @@ class AppSettings {
         ? null
         : (gradientEndColor ?? this.gradientEndColor),
     catalogViewMode: catalogViewMode ?? this.catalogViewMode,
+    catalogFilter: catalogFilter ?? this.catalogFilter,
+    catalogSort: catalogSort ?? this.catalogSort,
+    catalogCompactView: catalogCompactView ?? this.catalogCompactView,
     historyAutoRefresh: historyAutoRefresh ?? this.historyAutoRefresh,
     strictMode: strictMode ?? this.strictMode,
     glassEffect: glassEffect ?? this.glassEffect,

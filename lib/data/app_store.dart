@@ -85,6 +85,13 @@ class AppStore extends ChangeNotifier {
     return null;
   }
 
+  /// Корневые папки каталога (parentId == null).
+  List<ProductCategory> get rootProductCategories => productSubcategories(null);
+
+  /// Изделия без папки (categoryId == null и нет совместимости).
+  List<Product> get rootProducts =>
+      products.where((p) => p.categoryId == null && p.compatibleCategoryIds.isEmpty).toList();
+
   /// Дочерние папки указанной папки (null — корневые). Любая глубина вложенности.
   List<ProductCategory> productSubcategories(String? parentId) {
     final list = productCategories

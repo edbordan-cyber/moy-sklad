@@ -552,7 +552,7 @@ class CatalogScreenState extends State<CatalogScreen> {
     final products = store.rootProducts
         .where((p) => _matchesFilter(p, store))
         .toList();
-    products.sort(_sortComparator(store));
+    products.sort((a, b) => _sortComparator(store, a, b));
 
     if (categories.isEmpty && products.isEmpty) {
       return Center(
@@ -646,7 +646,7 @@ class CatalogScreenState extends State<CatalogScreen> {
     final products = store.productsInCategory(_currentCategoryId!)
         .where((p) => _matchesFilter(p, store))
         .toList();
-    products.sort(_sortComparator(store));
+    products.sort((a, b) => _sortComparator(store, a, b));
 
     return Column(
       children: [
