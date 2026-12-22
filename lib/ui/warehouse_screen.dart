@@ -1525,7 +1525,7 @@ class _FinishedCompactCard extends StatelessWidget {
           ),
         ),
       ),
-    )
+    );
     }
   }
 
