@@ -1528,7 +1528,6 @@ class _FinishedCompactCard extends StatelessWidget {
     ),
     }
   }
-}
 
 class _AdjustProductDialog extends StatefulWidget {
   final double delta;
