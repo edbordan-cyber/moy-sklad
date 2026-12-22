@@ -41,7 +41,24 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
-    - assets/images/brands/
+    # Вложенный каталог brands/ НЕ бандлится одной строкой каталога
+    # (перекрытие с assets/images/ в flutter_tools): перечисляем файлы явно.
+    - assets/images/brands/1_vw.png
+    - assets/images/brands/2_audi.png
+    - assets/images/brands/3_skoda.png
+    - assets/images/brands/4_seat.png
+    - assets/images/brands/5_porsche.png
+    - assets/images/brands/6_bmw.png
+    - assets/images/brands/7_mini.png
+    - assets/images/brands/8_mercedes.png
+    - assets/images/brands/9_renault.png
+    - assets/images/brands/10_peugeot.png
+    - assets/images/brands/11_hyundai.png
+    - assets/images/brands/12_kia.png
+    - assets/images/brands/13_tank.png
+    - assets/images/brands/14_geely.png
+    - assets/images/brands/15_lexus.png
+    - assets/images/brands/16_dodge.png
     - assets/brands/
     - assets/models/
     - assets/moy_sklad.db
