@@ -23,6 +23,30 @@ const List<(String, String, IconData)> kFolderIcons = [
   ('handyman', 'Инструмент', Icons.handyman_outlined),
 ];
 
+/// Встроенные обложки марок из `assets/images/brands/` (16 PNG, нарезаны
+/// из коллажа 4x4). Значение пишется в `ProductCategory.photo` как
+/// `brands/N_*.png`: StoredImage находит его через asset-fallback
+/// `assets/images/brands/N_*.png`, отдельной колонки в БД не требуется.
+/// Пара (значение photo, подпись).
+const List<(String, String)> kBuiltinBrandIcons = [
+  ('brands/1_vw.png', 'VW'),
+  ('brands/2_audi.png', 'Audi'),
+  ('brands/3_skoda.png', 'Skoda'),
+  ('brands/4_seat.png', 'Seat'),
+  ('brands/5_porsche.png', 'Porsche'),
+  ('brands/6_bmw.png', 'BMW'),
+  ('brands/7_mini.png', 'MINI'),
+  ('brands/8_mercedes.png', 'Mercedes'),
+  ('brands/9_renault.png', 'Renault'),
+  ('brands/10_peugeot.png', 'Peugeot'),
+  ('brands/11_hyundai.png', 'Hyundai'),
+  ('brands/12_kia.png', 'Kia'),
+  ('brands/13_tank.png', 'Tank'),
+  ('brands/14_geely.png', 'Geely'),
+  ('brands/15_lexus.png', 'Lexus'),
+  ('brands/16_dodge.png', 'Dodge'),
+];
+
 IconData folderIconData(String key) {
   for (final (k, _, icon) in kFolderIcons) {
     if (k == key) return icon;

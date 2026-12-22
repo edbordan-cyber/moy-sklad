@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
+import '../models/app_settings.dart';
 import '../models/product.dart';
 import '../models/product_category.dart';
 import '../services/photo_service.dart';
@@ -50,6 +51,86 @@ BoxDecoration catalogTileDecoration(
   );
 }
 
+/// Встроенные PNG марок (assets/images/brands/, 16 штук, нарезаны из
+/// коллажа 4x4). Ключ — нормализованное имя марки: lower-case без
+/// пробелов/пунктуации, поэтому «Dodge Challenger» и «MINI» находятся
+/// одинаково надёжно. Карта общая для обычного каталога и селектора.
+const Map<String, String> kCatalogBrandAssetByKey = {
+  'volkswagen': 'assets/images/brands/1_vw.png',
+  'audi': 'assets/images/brands/2_audi.png',
+  'skoda': 'assets/images/brands/3_skoda.png',
+  'seat': 'assets/images/brands/4_seat.png',
+  'porsche': 'assets/images/brands/5_porsche.png',
+  'bmw': 'assets/images/brands/6_bmw.png',
+  'mini': 'assets/images/brands/7_mini.png',
+  'mercedes': 'assets/images/brands/8_mercedes.png',
+  'renault': 'assets/images/brands/9_renault.png',
+  'peugeot': 'assets/images/brands/10_peugeot.png',
+  'hyundai': 'assets/images/brands/11_hyundai.png',
+  'kia': 'assets/images/brands/12_kia.png',
+  'tank': 'assets/images/brands/13_tank.png',
+  'geely': 'assets/images/brands/14_geely.png',
+  'lexus': 'assets/images/brands/15_lexus.png',
+  'dodgechallenger': 'assets/images/brands/16_dodge.png',
+  'dodge': 'assets/images/brands/16_dodge.png',
+};
+
+String catalogBrandKey(String name) {
+  return name.toLowerCase().replaceAll(RegExp(r'[^0-9a-zа-я]'), '');
+}
+
+/// Путь встроенного PNG марки по имени папки, либо null, если марки нет
+/// в наборе из 16 иконок.
+String? catalogBrandAssetForName(String name) =>
+    kCatalogBrandAssetByKey[catalogBrandKey(name)];
+
+/// Asset-путь встроенной обложки папки, сохранённой в поле `photo`
+/// редактора папок ('brands/N_*.png' или полный 'assets/images/...').
+/// Обычное фото из галереи/камеры (голое имя файла) возвращает null —
+/// его показывает StoredImage из папки category_photos.
+String? catalogCategoryPhotoAsset(String? photo) {
+  if (photo == null || photo.isEmpty) return null;
+  if (photo.startsWith('assets/images/')) return photo;
+  if (photo.startsWith('brands/')) return 'assets/images/$photo';
+  return null;
+}
+
+/// Диалог выбора родительской папки. Возвращает id выбранной папки,
+/// пустую строку '' — явный выбор «В корень каталога», null — отмена
+/// (закрытие диалога). Раньше отмена (null) не отличалась от выбора
+/// корня, и папка/изделие ошибочно «переезжали» в корень при отмене.
+Future<String?> showCatalogParentPicker(
+  BuildContext context, {
+  required String title,
+  required List<ProductCategory> available,
+}) {
+  return showDialog<String>(
+    context: context,
+    builder: (dialogContext) => SimpleDialog(
+      title: Text(title),
+      children: [
+        ListTile(
+          leading: const Icon(Icons.folder_outlined),
+          title: const Text('В корень каталога'),
+          onTap: () => Navigator.pop(dialogContext, ''),
+        ),
+        ...available.map(
+          (c) => ListTile(
+            leading: FolderIcon(
+              iconKey: c.icon,
+              colorValue: c.colorValue,
+              settings: dialogContext.read<AppStore>().settings,
+              size: 20,
+            ),
+            title: Text(c.name),
+            onTap: () => Navigator.pop(dialogContext, c.id),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Каталог изделий: многоуровневые папки (Марка → Модель → Год → Варианты).
 /// На главном экране — только корневые папки и изделия без папки;
 /// внутри папки — её подпапки и её изделия. Поиск — по всему каталогу.
@@ -66,6 +147,11 @@ class CatalogScreenState extends State<CatalogScreen> {
   final _search = TextEditingController();
   String? _currentCategoryId; // null = корень каталога
 
+  /// Ключ состояния селектора «Подбор изделия»: системная кнопка «Назад»
+  /// сначала должна пошагово откатить выбор в селекторе (изделие →
+  /// двигатель → модель → марка), а не выбрасывать из каталога.
+  final _selectorKey = GlobalKey<_SelectorScreenState>();
+
   @override
   void dispose() {
     _search.dispose();
@@ -81,6 +167,11 @@ class CatalogScreenState extends State<CatalogScreen> {
   /// активный поиск → закрыть поиск; папка открыта → уровень выше.
   /// Возвращает true, если нажатие обработано внутри каталога.
   bool handleBack() {
+    // В режиме «Подбор изделия» назад ведёт состояние селектора:
+    // поиск → изделие → двигатель → модель → марка → обычный каталог.
+    if (context.read<AppStore>().settings.catalogViewMode == 2) {
+      return _selectorKey.currentState?.handleBack() ?? false;
+    }
     if (_searching) {
       _search.clear();
       setState(() {});
@@ -113,13 +204,17 @@ class CatalogScreenState extends State<CatalogScreen> {
     if (mounted) await context.read<AppStore>().reload();
   }
 
-  Future<void> _openEditor(AppStore store, Product? product) async {
+  Future<void> _openEditor(
+    AppStore store,
+    Product? product, {
+    String? initialCategoryId,
+  }) async {
     final saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute<bool>(
         builder: (_) => ProductEditorScreen(
           product: product,
-          initialCategoryId: _currentCategoryId,
+          initialCategoryId: initialCategoryId ?? _currentCategoryId,
         ),
       ),
     );
@@ -133,13 +228,20 @@ class CatalogScreenState extends State<CatalogScreen> {
       await _openEditor(store, null);
       return;
     }
+    await _addProductToFolderId(store, folderId);
+  }
+
+  /// Добавить изделие в произвольную папку: сначала подбор существующих
+  /// позиций со склада (привязка без создания дублей), при выборе
+  /// «создать вручную» — редактор нового изделия сразу в этой папке.
+  Future<void> _addProductToFolderId(AppStore store, String folderId) async {
     final result = await showCatalogStockPicker(
       context: context,
       categoryId: folderId,
     );
     if (result == null || !mounted) return;
     if (result.createManually) {
-      await _openEditor(store, null);
+      await _openEditor(store, null, initialCategoryId: folderId);
       return;
     }
     if (result.productIds.isEmpty && result.materialIds.isEmpty) return;
@@ -151,41 +253,15 @@ class CatalogScreenState extends State<CatalogScreen> {
     await showProductCategoryForm(context, store, parentId: _currentCategoryId);
   }
 
-  Future<void> _moveFolder(AppStore store, ProductCategory cat) async {
-    final excluded = store.productCategoryDescendantIds(cat.id)..add(cat.id);
-    final available = store.productCategories
-        .where((c) => !excluded.contains(c.id))
-        .toList();
-    if (!mounted) return;
-    final newParent = await showDialog<ProductCategory?>(
-      context: context,
-      builder: (_) => SimpleDialog(
-        title: const Text('Куда переместить папку?'),
-        children: [
-          ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: const Text('В корень каталога'),
-            onTap: () => Navigator.pop(context, null),
-          ),
-          ...available.map((c) => ListTile(
-                leading: _folderIcon(context, c),
-                title: Text(c.name),
-                onTap: () => Navigator.pop(context, c),
-              )),
-        ],
-      ),
-    );
-    if (!mounted || newParent == null) return;
-    await store.moveProductCategoryToParent(cat.id, newParent.id);
-  }
-
   Future<void> _deleteFolder(AppStore store, ProductCategory cat) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Удалить папку?'),
-        content: Text('Папка «${cat.name}» и все её подпапки будут удалены. '
-            'Изделия останутся, но станут «без папки».'),
+        content: Text(
+          'Папка «${cat.name}» и все её подпапки будут удалены. '
+          'Изделия останутся, но станут «без папки».',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -199,8 +275,17 @@ class CatalogScreenState extends State<CatalogScreen> {
       ),
     );
     if (confirm != true || !mounted) return;
+    // Если открыта сама папка или любая её вложенная папка — после
+    // удаления вернуться в корень, иначе экран останется на «фантомной»
+    // папке, которой уже нет в БД.
+    final insideDeleted =
+        _currentCategoryId != null &&
+        (_currentCategoryId == cat.id ||
+            store
+                .productCategoryDescendantIds(cat.id)
+                .contains(_currentCategoryId));
     await store.deleteProductCategory(cat.id);
-    if (_currentCategoryId == cat.id) {
+    if (insideDeleted && mounted) {
       setState(() => _currentCategoryId = null);
     }
   }
@@ -221,6 +306,22 @@ class CatalogScreenState extends State<CatalogScreen> {
               ),
               title: const Text('Редактировать'),
               onTap: () => Navigator.pop(dialogContext, 'edit'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.create_new_folder_outlined,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Добавить подпапку'),
+              onTap: () => Navigator.pop(dialogContext, 'addSub'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.add_circle_outline,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Добавить изделие'),
+              onTap: () => Navigator.pop(dialogContext, 'addProduct'),
             ),
             ListTile(
               leading: const Icon(
@@ -270,6 +371,10 @@ class CatalogScreenState extends State<CatalogScreen> {
     if (!mounted) return;
     if (action == 'edit') {
       await showProductCategoryForm(context, store, category: cat);
+    } else if (action == 'addSub') {
+      await showProductCategoryForm(context, store, parentId: cat.id);
+    } else if (action == 'addProduct') {
+      await _addProductToFolderId(store, cat.id);
     } else if (action == 'up') {
       await store.moveProductCategory(cat.id, -1);
     } else if (action == 'down') {
@@ -281,33 +386,31 @@ class CatalogScreenState extends State<CatalogScreen> {
     }
   }
 
-  Future<void> _moveCategoryToFolder(AppStore store, ProductCategory cat) async {
+  Future<void> _moveCategoryToFolder(
+    AppStore store,
+    ProductCategory cat,
+  ) async {
     final available = store.productCategories
-        .where((c) =>
-            c.id != cat.id &&
-            !store.productCategoryDescendantIds(cat.id).contains(c.id))
+        .where(
+          (c) =>
+              c.id != cat.id &&
+              !store.productCategoryDescendantIds(cat.id).contains(c.id),
+        )
         .toList();
     if (!mounted) return;
-    final newParent = await showDialog<ProductCategory?>(
-      context: context,
-      builder: (_) => SimpleDialog(
-        title: const Text('Куда переместить?'),
-        children: [
-          ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: const Text('В корень каталога'),
-            onTap: () => Navigator.pop(context, null),
-          ),
-          ...available.map((c) => ListTile(
-                leading: _folderIcon(context, c),
-                title: Text(c.name),
-                onTap: () => Navigator.pop(context, c),
-              )),
-        ],
-      ),
+    // '' — явный выбор корня, null — отмена диалога (ничего не делать).
+    // Раньше условие `newParent == null && !mounted` пропускало отмену,
+    // и папка при отмене ошибочно перемещалась в корень.
+    final picked = await showCatalogParentPicker(
+      context,
+      title: 'Куда переместить?',
+      available: available,
     );
-    if (newParent == null && !mounted) return;
-    await store.moveProductCategoryToParent(cat.id, newParent?.id);
+    if (picked == null || !mounted) return;
+    await store.moveProductCategoryToParent(
+      cat.id,
+      picked.isEmpty ? null : picked,
+    );
   }
 
   Future<void> _showProductCardMenu(AppStore store, Product product) async {
@@ -319,6 +422,22 @@ class CatalogScreenState extends State<CatalogScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            ListTile(
+              leading: const Icon(
+                Icons.open_in_new_rounded,
+                color: Colors.lightBlueAccent,
+              ),
+              title: const Text('Открыть карточку'),
+              onTap: () => Navigator.pop(dialogContext, 'open'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.edit_outlined,
+                color: Colors.lightBlueAccent,
+              ),
+              title: const Text('Редактировать'),
+              onTap: () => Navigator.pop(dialogContext, 'edit'),
+            ),
             ListTile(
               leading: const Icon(
                 Icons.drive_file_move_outlined,
@@ -349,7 +468,11 @@ class CatalogScreenState extends State<CatalogScreen> {
       ),
     );
     if (!mounted) return;
-    if (action == 'move') {
+    if (action == 'open') {
+      await _openDetail(product);
+    } else if (action == 'edit') {
+      await _openEditor(store, product);
+    } else if (action == 'move') {
       await _moveProductToFolder(store, product);
     } else if (action == 'delete') {
       await _deleteProductFromCatalog(store, product);
@@ -359,40 +482,37 @@ class CatalogScreenState extends State<CatalogScreen> {
   Future<void> _moveProductToFolder(AppStore store, Product product) async {
     final available = store.productCategories.toList();
     if (!mounted) return;
-    final newCategory = await showDialog<ProductCategory?>(
-      context: context,
-      builder: (_) => SimpleDialog(
-        title: const Text('Куда переместить изделие?'),
-        children: [
-          ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: const Text('В корень каталога'),
-            onTap: () => Navigator.pop(context, null),
-          ),
-          ...available.map((c) => ListTile(
-                leading: _folderIcon(context, c),
-                title: Text(c.name),
-                onTap: () => Navigator.pop(context, c),
-              )),
-        ],
-      ),
+    // '' — явный выбор корня, null — отмена диалога (ничего не делать).
+    // Раньше отмена не отличалась от корня, и изделие при отмене
+    // ошибочно «переезжало» без папки.
+    final picked = await showCatalogParentPicker(
+      context,
+      title: 'Куда переместить изделие?',
+      available: available,
     );
-    if (!mounted) return;
-    final isPrimary = product.categoryId == newCategory?.id;
+    if (picked == null || !mounted) return;
+    final targetId = picked.isEmpty ? null : picked;
+    final isPrimary = product.categoryId == targetId;
     final newCategoryId = isPrimary ? null : product.categoryId;
     final newCompatIds = product.compatibleCategoryIds
-        .where((id) => id != newCategory?.id)
+        .where((id) => id != targetId)
         .toList();
     await store.saveProduct(
       product.copyWith(
         categoryId: newCategoryId,
         clearCategory: isPrimary,
-        compatibleCategoryIds: [...newCompatIds, if (newCategory != null) newCategory.id],
+        compatibleCategoryIds: [
+          ...newCompatIds,
+          if (targetId != null) targetId,
+        ],
       ),
     );
   }
 
-  Future<void> _deleteProductFromCatalog(AppStore store, Product product) async {
+  Future<void> _deleteProductFromCatalog(
+    AppStore store,
+    Product product,
+  ) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
@@ -414,8 +534,7 @@ class CatalogScreenState extends State<CatalogScreen> {
     await store.deleteProduct(product);
   }
 
-  Future<void> _removeProductFromFolder(
-      AppStore store, Product product) async {
+  Future<void> _removeProductFromFolder(AppStore store, Product product) async {
     final currentId = _currentCategoryId;
     if (currentId == null) return;
 
@@ -453,6 +572,7 @@ class CatalogScreenState extends State<CatalogScreen> {
     // Mode 2: Selector mode (full screen, different layout)
     if (viewMode == 2) {
       return _SelectorScreen(
+        key: _selectorKey,
         store: context.read<AppStore>(),
         onBackToCatalog: () {
           final store = context.read<AppStore>();
@@ -534,7 +654,6 @@ class CatalogScreenState extends State<CatalogScreen> {
               ),
             ),
             onChanged: (_) => setState(() {}),
-            onSubmitted: (_) {},
           ),
           const SizedBox(height: 8),
           _buildFilterChips(store),
@@ -578,9 +697,8 @@ class CatalogScreenState extends State<CatalogScreen> {
           // Sort dropdown
           _SortDropdown(
             value: sort,
-            onChanged: (v) => store.updateSettings(
-              store.settings.copyWith(catalogSort: v),
-            ),
+            onChanged: (v) =>
+                store.updateSettings(store.settings.copyWith(catalogSort: v)),
           ),
           const SizedBox(width: 16),
           // Compact view toggle
@@ -598,19 +716,30 @@ class CatalogScreenState extends State<CatalogScreen> {
   Widget _buildRootView(BuildContext context) {
     final store = context.watch<AppStore>();
     final scheme = Theme.of(context).colorScheme;
-    final categories = store.rootProductCategories;
-    final products = store.rootProducts
-        .where((p) => _matchesFilter(p, store))
-        .toList();
-    products.sort((a, b) => _sortComparator(store, a, b));
+    final allCategories = store.rootProductCategories;
+    final allProducts =
+        store.rootProducts.where((p) => _matchesFilter(p, store)).toList()
+          ..sort((a, b) => _sortComparator(store, a, b));
+    // Поиск раньше ни на что не влиял (список его игнорировал).
+    final categories = _searching
+        ? allCategories
+              .where((c) => c.name.toLowerCase().contains(_query))
+              .toList()
+        : allCategories;
+    final products = _searching
+        ? allProducts.where((p) => _matchesSearch(p)).toList()
+        : allProducts;
 
-    if (categories.isEmpty && products.isEmpty) {
+    if (allCategories.isEmpty && allProducts.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.inventory_2_outlined,
-                size: 64, color: scheme.onSurface.withValues(alpha: 0.3)),
+            Icon(
+              Icons.inventory_2_outlined,
+              size: 64,
+              color: scheme.onSurface.withValues(alpha: 0.3),
+            ),
             const SizedBox(height: 16),
             Text(
               'Каталог пуст',
@@ -671,11 +800,13 @@ class CatalogScreenState extends State<CatalogScreen> {
               ),
             ),
           ),
-          ...categories.map((c) => _FolderCard(
-                category: c,
-                onTap: () => setState(() => _currentCategoryId = c.id),
-                onLongPress: () => _showFolderCardMenu(store, c),
-              )),
+          ...categories.map(
+            (c) => _FolderCard(
+              category: c,
+              onTap: () => setState(() => _currentCategoryId = c.id),
+              onLongPress: () => _showFolderCardMenu(store, c),
+            ),
+          ),
           const SizedBox(height: 16),
         ],
         if (products.isNotEmpty) ...[
@@ -690,24 +821,36 @@ class CatalogScreenState extends State<CatalogScreen> {
               ),
             ),
           ),
-          ...products.map((p) => store.settings.catalogCompactView
-              ? _ProductCompactCard(
-                  product: p,
-                  shortages: findShortages(p, store).length,
-                  onTap: () => _openDetail(p),
-                  onEdit: () => _openEditor(store, p),
-                  onLongPress: () => _showProductCardMenu(store, p),
-                )
-              : _ProductCard(
-                  product: p,
-                  shortages: findShortages(p, store).length,
-                  onTap: () => _openDetail(p),
-                  onEdit: () => _openEditor(store, p),
-                  onLongPress: () => _showProductCardMenu(store, p),
-                )),
+          ...products.map(
+            (p) => store.settings.catalogCompactView
+                ? _ProductCompactCard(
+                    product: p,
+                    shortages: findShortages(p, store).length,
+                    onTap: () => _openDetail(p),
+                    onEdit: () => _openEditor(store, p),
+                    onLongPress: () => _showProductCardMenu(store, p),
+                  )
+                : _ProductCard(
+                    product: p,
+                    shortages: findShortages(p, store).length,
+                    onTap: () => _openDetail(p),
+                    onEdit: () => _openEditor(store, p),
+                    onLongPress: () => _showProductCardMenu(store, p),
+                  ),
+          ),
         ],
-        if (products.isEmpty && categories.isEmpty)
-          const SizedBox(height: 100),
+        if (_searching && products.isEmpty && categories.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Ничего не найдено по запросу «$_query»',
+              style: TextStyle(
+                fontSize: 14,
+                color: scheme.onSurface.withValues(alpha: 0.6),
+              ),
+            ),
+          ),
+        if (products.isEmpty && categories.isEmpty) const SizedBox(height: 100),
       ],
     );
   }
@@ -716,11 +859,21 @@ class CatalogScreenState extends State<CatalogScreen> {
     final store = context.watch<AppStore>();
     final scheme = Theme.of(context).colorScheme;
     final current = _current(store);
-    final subCategories = store.productSubcategories(_currentCategoryId!);
-    final products = store.productsInCategoryList(_currentCategoryId!)
-        .where((p) => _matchesFilter(p, store))
-        .toList();
-    products.sort((a, b) => _sortComparator(store, a, b));
+    final allSubCategories = store.productSubcategories(_currentCategoryId!);
+    final subCategories = _searching
+        ? allSubCategories
+              .where((c) => c.name.toLowerCase().contains(_query))
+              .toList()
+        : allSubCategories;
+    final allProducts =
+        store
+            .productsInCategoryList(_currentCategoryId!)
+            .where((p) => _matchesFilter(p, store))
+            .toList()
+          ..sort((a, b) => _sortComparator(store, a, b));
+    final products = _searching
+        ? allProducts.where((p) => _matchesSearch(p)).toList()
+        : allProducts;
 
     return Column(
       children: [
@@ -757,7 +910,10 @@ class CatalogScreenState extends State<CatalogScreen> {
               ),
               if (subCategories.isNotEmpty) ...[
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
                   child: Text(
                     'ПОДПАПКИ',
                     style: TextStyle(
@@ -767,16 +923,21 @@ class CatalogScreenState extends State<CatalogScreen> {
                     ),
                   ),
                 ),
-                ...subCategories.map((c) => _FolderCard(
-                      category: c,
-                      onTap: () => setState(() => _currentCategoryId = c.id),
-                      onLongPress: () => _showFolderCardMenu(store, c),
-                    )),
+                ...subCategories.map(
+                  (c) => _FolderCard(
+                    category: c,
+                    onTap: () => setState(() => _currentCategoryId = c.id),
+                    onLongPress: () => _showFolderCardMenu(store, c),
+                  ),
+                ),
                 const SizedBox(height: 16),
               ],
               if (products.isNotEmpty) ...[
                 Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 8,
+                  ),
                   child: Text(
                     'ИЗДЕЛИЯ В ПАПКЕ',
                     style: TextStyle(
@@ -786,32 +947,47 @@ class CatalogScreenState extends State<CatalogScreen> {
                     ),
                   ),
                 ),
-                ...products.map((p) => store.settings.catalogCompactView
-                    ? _ProductCompactCard(
-                        product: p,
-                        shortages: findShortages(p, store).length,
-                        onTap: () => _openDetail(p),
-                        onEdit: () => _openEditor(store, p),
-                        onLongPress: () => _showProductCardMenu(store, p),
-                      )
-                    : _ProductCard(
-                        product: p,
-                        shortages: findShortages(p, store).length,
-                        onTap: () => _openDetail(p),
-                        onEdit: () => _openEditor(store, p),
-                        onLongPress: () => _showProductCardMenu(store, p),
-                      )),
+                ...products.map(
+                  (p) => store.settings.catalogCompactView
+                      ? _ProductCompactCard(
+                          product: p,
+                          shortages: findShortages(p, store).length,
+                          onTap: () => _openDetail(p),
+                          onEdit: () => _openEditor(store, p),
+                          onLongPress: () => _showProductCardMenu(store, p),
+                        )
+                      : _ProductCard(
+                          product: p,
+                          shortages: findShortages(p, store).length,
+                          onTap: () => _openDetail(p),
+                          onEdit: () => _openEditor(store, p),
+                          onLongPress: () => _showProductCardMenu(store, p),
+                        ),
+                ),
               ],
-              if (products.isEmpty && subCategories.isEmpty)
+              if (_searching && products.isEmpty && subCategories.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Ничего не найдено по запросу «$_query»',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: scheme.onSurface.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ),
+              if (!_searching && products.isEmpty && subCategories.isEmpty)
                 Center(
                   child: Padding(
                     padding: const EdgeInsets.all(32),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.folder_open,
-                            size: 48,
-                            color: scheme.onSurface.withValues(alpha: 0.3)),
+                        Icon(
+                          Icons.folder_open,
+                          size: 48,
+                          color: scheme.onSurface.withValues(alpha: 0.3),
+                        ),
                         const SizedBox(height: 12),
                         Text(
                           'Папка пуста',
@@ -863,8 +1039,11 @@ class CatalogScreenState extends State<CatalogScreen> {
               onTap: () => setState(() => _currentCategoryId = null),
               child: Row(
                 children: [
-                  Icon(Icons.folder_outlined,
-                      size: 16, color: Theme.of(context).colorScheme.primary),
+                  Icon(
+                    Icons.folder_outlined,
+                    size: 16,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   const SizedBox(width: 4),
                   Text(
                     'Каталог',
@@ -877,45 +1056,44 @@ class CatalogScreenState extends State<CatalogScreen> {
                 ],
               ),
             ),
-            ...chain.map((c) => Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Row(
-                    children: [
-                      Icon(Icons.chevron_right,
-                          size: 16,
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.5)),
-                      const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () =>
-                            setState(() => _currentCategoryId = c.id),
-                        child: Row(
-                          children: [
-                            _folderIcon(context, c),
-                            const SizedBox(width: 6),
-                            Text(
-                              c.name,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: c.id == current.id
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                color: c.id == current.id
-                                    ? Theme.of(context).colorScheme.onSurface
-                                    : Theme.of(context)
-                                        .colorScheme
-                                        .onSurface
+            ...chain.map(
+              (c) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.chevron_right,
+                      size: 16,
+                      color: Theme.of(context).colorScheme.onSurface
+                          .withValues(alpha: 0.5),
+                    ),
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () => setState(() => _currentCategoryId = c.id),
+                      child: Row(
+                        children: [
+                          _folderIcon(context, c),
+                          const SizedBox(width: 6),
+                          Text(
+                            c.name,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: c.id == current.id
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                              color: c.id == current.id
+                                  ? Theme.of(context).colorScheme.onSurface
+                                  : Theme.of(context).colorScheme.onSurface
                                         .withValues(alpha: 0.6),
-                              ),
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                )),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -934,6 +1112,12 @@ class CatalogScreenState extends State<CatalogScreen> {
       foregroundColor: scheme.onPrimary,
       elevation: 4,
     );
+  }
+
+  bool _matchesSearch(Product p) {
+    if (!_searching) return true;
+    return p.name.toLowerCase().contains(_query) ||
+        p.article.toLowerCase().contains(_query);
   }
 
   bool _matchesFilter(Product p, AppStore store) {
@@ -999,7 +1183,9 @@ class _FilterChip extends StatelessWidget {
         fontSize: 13,
       ),
       side: BorderSide(
-        color: selected ? scheme.primary : scheme.outline.withValues(alpha: 0.3),
+        color: selected
+            ? scheme.primary
+            : scheme.outline.withValues(alpha: 0.3),
       ),
       backgroundColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -1036,15 +1222,22 @@ class _SortDropdown extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.sort, size: 16, color: scheme.onSurface.withValues(alpha: 0.7)),
+            Icon(
+              Icons.sort,
+              size: 16,
+              color: scheme.onSurface.withValues(alpha: 0.7),
+            ),
             const SizedBox(width: 6),
             Text(
               _label(value),
               style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
             ),
             const SizedBox(width: 4),
-            Icon(Icons.keyboard_arrow_down,
-                size: 16, color: scheme.onSurface.withValues(alpha: 0.7)),
+            Icon(
+              Icons.keyboard_arrow_down,
+              size: 16,
+              color: scheme.onSurface.withValues(alpha: 0.7),
+            ),
           ],
         ),
       ),
@@ -1124,9 +1317,38 @@ class _FolderCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final photo = category.photo;
     final hasPhoto = photo != null && photo.isNotEmpty;
+    // Встроенная обложка марки из редактора ('brands/N_*.png') или,
+    // если своего фото нет, PNG марки по имени папки (корневые папки).
+    final photoAsset = catalogCategoryPhotoAsset(photo);
+    final brandAsset = !hasPhoto
+        ? catalogBrandAssetForName(category.name)
+        : null;
+    final coverFallback = Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            scheme.primary.withValues(alpha: 0.1),
+            scheme.secondary.withValues(alpha: 0.1),
+          ],
+        ),
+      ),
+      child: Center(
+        child: FolderIcon(
+          iconKey: category.icon,
+          colorValue: category.colorValue,
+          settings: context.read<AppStore>().settings,
+          size: 48,
+        ),
+      ),
+    );
     final titleColorOverride = context.read<AppStore>().settings.textColor;
 
     return GestureDetector(
+      // opaque: тап срабатывает по всей карточке, включая градиентный
+      // оверлей и прозрачные области Stack (раньше хит-тест мог теряться).
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
@@ -1142,32 +1364,47 @@ class _FolderCard extends StatelessWidget {
             children: [
               AspectRatio(
                 aspectRatio: 16 / 9,
-                child: hasPhoto
+                child: hasPhoto && photoAsset != null
+                    ? SizedBox.expand(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            coverFallback,
+                            Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Image.asset(
+                                photoAsset,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => coverFallback,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : hasPhoto
                     ? StoredImage(
                         fileName: photo!,
                         folder: PhotoService.categoryPhotosDirName,
                         fit: BoxFit.cover,
                       )
-                    : Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              scheme.primary.withValues(alpha: 0.1),
-                              scheme.secondary.withValues(alpha: 0.1),
-                            ],
-                          ),
+                    : brandAsset != null
+                    ? SizedBox.expand(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            coverFallback,
+                            Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Image.asset(
+                                brandAsset,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => coverFallback,
+                              ),
+                            ),
+                          ],
                         ),
-                        child: Center(
-                          child: FolderIcon(
-                            iconKey: category.icon,
-                            colorValue: category.colorValue,
-                            settings: context.read<AppStore>().settings,
-                            size: 48,
-                          ),
-                        ),
-                      ),
+                      )
+                    : coverFallback,
               ),
               // Gradient overlay
               Positioned.fill(
@@ -1209,6 +1446,29 @@ class _FolderCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
+              // Видимая кнопка действий папки (то же меню, что long-press).
+              Positioned(
+                top: 6,
+                right: 6,
+                child: Material(
+                  color: Colors.black45,
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    icon: const Icon(
+                      Icons.more_vert,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    tooltip: 'Действия с папкой',
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(
+                      minWidth: 36,
+                      minHeight: 36,
+                    ),
+                    onPressed: onLongPress,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -1238,6 +1498,7 @@ class _ProductCard extends StatelessWidget {
     final isLow = product.isLowFinished;
 
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
@@ -1259,16 +1520,20 @@ class _ProductCard extends StatelessWidget {
             AspectRatio(
               aspectRatio: 16 / 10,
               child: ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(16)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(16),
+                ),
                 child: product.photos.isEmpty
                     ? Container(
-                        color: scheme.surfaceContainerHighest
-                            .withValues(alpha: 0.5),
+                        color: scheme.surfaceContainerHighest.withValues(
+                          alpha: 0.5,
+                        ),
                         child: Center(
-                          child: Icon(Icons.inventory_2_outlined,
-                              size: 40,
-                              color: scheme.onSurface.withValues(alpha: 0.3)),
+                          child: Icon(
+                            Icons.inventory_2_outlined,
+                            size: 40,
+                            color: scheme.onSurface.withValues(alpha: 0.3),
+                          ),
                         ),
                       )
                     : StoredImage(
@@ -1300,7 +1565,9 @@ class _ProductCard extends StatelessWidget {
                       if (product.article.isNotEmpty)
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: scheme.primary.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(6),
@@ -1314,6 +1581,17 @@ class _ProductCard extends StatelessWidget {
                             ),
                           ),
                         ),
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined, size: 18),
+                        tooltip: 'Редактировать изделие',
+                        color: scheme.primary,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 36,
+                          minHeight: 36,
+                        ),
+                        onPressed: onEdit,
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -1323,7 +1601,9 @@ class _ProductCard extends StatelessWidget {
                       _StatChip(
                         icon: Icons.inventory_2,
                         label: fmt(product.stock),
-                        color: product.stock > 0 ? Colors.greenAccent : Colors.redAccent,
+                        color: product.stock > 0
+                            ? Colors.greenAccent
+                            : Colors.redAccent,
                         isLow: product.stock == 0,
                       ),
                       const SizedBox(width: 8),
@@ -1374,6 +1654,7 @@ class _ProductCompactCard extends StatelessWidget {
     final isLow = product.isLowFinished;
 
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
@@ -1399,11 +1680,15 @@ class _ProductCompactCard extends StatelessWidget {
                   ? Container(
                       width: 48,
                       height: 48,
-                      color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.5,
+                      ),
                       child: Center(
-                        child: Icon(Icons.inventory_2_outlined,
-                            size: 22,
-                            color: scheme.onSurface.withValues(alpha: 0.3)),
+                        child: Icon(
+                          Icons.inventory_2_outlined,
+                          size: 22,
+                          color: scheme.onSurface.withValues(alpha: 0.3),
+                        ),
                       ),
                     )
                   : SizedBox(
@@ -1443,6 +1728,14 @@ class _ProductCompactCard extends StatelessWidget {
                 ],
               ),
             ),
+            IconButton(
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              tooltip: 'Редактировать изделие',
+              color: scheme.primary,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              onPressed: onEdit,
+            ),
             // Stats
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -1463,7 +1756,9 @@ class _ProductCompactCard extends StatelessWidget {
                     Icon(
                       product.stock > 0 ? Icons.check_circle : Icons.cancel,
                       size: 12,
-                      color: product.stock > 0 ? Colors.greenAccent : Colors.redAccent,
+                      color: product.stock > 0
+                          ? Colors.greenAccent
+                          : Colors.redAccent,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -1471,13 +1766,18 @@ class _ProductCompactCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: product.stock > 0 ? Colors.greenAccent : Colors.redAccent,
+                        color: product.stock > 0
+                            ? Colors.greenAccent
+                            : Colors.redAccent,
                       ),
                     ),
                     if (shortages > 0) ...[
                       const SizedBox(width: 6),
-                      Icon(Icons.warning_amber_rounded,
-                          size: 12, color: Colors.amber),
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 12,
+                        color: Colors.amber,
+                      ),
                       const SizedBox(width: 2),
                       Text(
                         '$shortages',
@@ -1562,10 +1862,7 @@ class _SelectorScreen extends StatefulWidget {
   final AppStore store;
   final VoidCallback onBackToCatalog;
 
-  const _SelectorScreen({
-    required this.store,
-    required this.onBackToCatalog,
-  });
+  const _SelectorScreen({required this.store, required this.onBackToCatalog});
 
   @override
   State<_SelectorScreen> createState() => _SelectorScreenState();
@@ -1574,7 +1871,48 @@ class _SelectorScreen extends StatefulWidget {
 class _SelectorScreenState extends State<_SelectorScreen>
     with TickerProviderStateMixin {
   final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
   String _searchQuery = '';
+
+  // Секции шагов: после выбора запись автоматически прокручивается к
+  // следующему шагу, иначе пользователь на верхнем экране не видел,
+  // что нажатие сработало («перехода в подпапки нет»).
+  final _brandSectionKey = GlobalKey();
+  final _modelSectionKey = GlobalKey();
+  final _engineSectionKey = GlobalKey();
+  final _productsSectionKey = GlobalKey();
+  final _productDetailKey = GlobalKey();
+
+  // Цвета селектора берутся из настроек темы (текст, вторичный текст,
+  // акцент), а не захардкожены: редактор тем применяется и здесь.
+  ColorScheme get _scheme => Theme.of(context).colorScheme;
+  AppSettings get _settings => widget.store.settings;
+  Color get _selAccent => _settings.accentColor != null
+      ? Color(_settings.accentColor!)
+      : _scheme.primary;
+  Color get _selText => _settings.textColor != null
+      ? Color(_settings.textColor!)
+      : _scheme.onSurface;
+  Color get _selTextSecondary => _settings.textSecondaryColor != null
+      ? Color(_settings.textSecondaryColor!)
+      : _scheme.onSurfaceVariant;
+  Color get _selTextMuted => _selTextSecondary.withValues(alpha: 0.72);
+  Color get _selCardBase =>
+      _scheme.surfaceContainerHighest.withValues(alpha: 0.3);
+  Color get _selBorder => _scheme.outline.withValues(alpha: 0.25);
+
+  void _scrollToSection(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final sectionContext = key.currentContext;
+      if (sectionContext == null || !mounted) return;
+      Scrollable.ensureVisible(
+        sectionContext,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+        alignment: 0.02,
+      );
+    });
+  }
 
   // Selection state
   ProductCategory? _selectedBrand;
@@ -1616,6 +1954,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
   @override
   void dispose() {
     _searchController.dispose();
+    _scrollController.dispose();
     _brandAnimController.dispose();
     _modelAnimController.dispose();
     _engineAnimController.dispose();
@@ -1633,6 +1972,21 @@ class _SelectorScreenState extends State<_SelectorScreen>
       ? widget.store.productSubcategories(_selectedModel!.id)
       : [];
 
+  /// Изделия двигателя с учётом подпапок: изделие относится к двигателю,
+  /// если его основная папка или папка совместимости находится внутри
+  /// поддерева двигателя (а не только в самой папке двигателя).
+  List<Product> _productsInEngine(ProductCategory engine) {
+    final ids = widget.store.productCategoryDescendantIds(engine.id)
+      ..add(engine.id);
+    return widget.store.products
+        .where(
+          (p) =>
+              (p.categoryId != null && ids.contains(p.categoryId)) ||
+              p.compatibleCategoryIds.any(ids.contains),
+        )
+        .toList();
+  }
+
   void _onBrandTap(ProductCategory brand) {
     HapticFeedback.lightImpact();
     setState(() {
@@ -1644,6 +1998,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
       _selectedProduct = null;
     });
     _modelAnimController.forward(from: 0);
+    _scrollToSection(_modelSectionKey);
   }
 
   void _onModelTap(ProductCategory model) {
@@ -1656,14 +2011,12 @@ class _SelectorScreenState extends State<_SelectorScreen>
       _selectedProduct = null;
     });
     _engineAnimController.forward(from: 0);
+    _scrollToSection(_engineSectionKey);
   }
 
   void _onEngineTap(ProductCategory engine) {
     HapticFeedback.lightImpact();
-    final products = widget.store.products
-        .where((p) =>
-            p.categoryId == engine.id || p.compatibleCategoryIds.contains(engine.id))
-        .toList();
+    final products = _productsInEngine(engine);
 
     String? note;
     if (engine.name.contains('⚠')) {
@@ -1677,11 +2030,13 @@ class _SelectorScreenState extends State<_SelectorScreen>
       _selectedProduct = products.isNotEmpty ? products.first : null;
     });
     _productAnimController.forward(from: 0);
+    _scrollToSection(_productsSectionKey);
   }
 
   void _onProductTap(Product product) {
     HapticFeedback.lightImpact();
     setState(() => _selectedProduct = product);
+    _scrollToSection(_productDetailKey);
   }
 
   void _clearSelection() {
@@ -1700,47 +2055,163 @@ class _SelectorScreenState extends State<_SelectorScreen>
     _modelAnimController.reset();
     _engineAnimController.reset();
     _productAnimController.reset();
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
-  // Нарезанные из коллажа 4x4 прозрачные PNG машин (assets/images/brands/).
-  // Ключ - нормализованное имя марки: lower-case без пробелов/пунктуации,
-  // поэтому «Dodge Challenger» и «MINI» находятся одинаково надёжно.
-  static const Map<String, String> _brandAssetByKey = {
-    'volkswagen': 'assets/images/brands/1_vw.png',
-    'audi': 'assets/images/brands/2_audi.png',
-    'skoda': 'assets/images/brands/3_skoda.png',
-    'seat': 'assets/images/brands/4_seat.png',
-    'porsche': 'assets/images/brands/5_porsche.png',
-    'bmw': 'assets/images/brands/6_bmw.png',
-    'mini': 'assets/images/brands/7_mini.png',
-    'mercedes': 'assets/images/brands/8_mercedes.png',
-    'renault': 'assets/images/brands/9_renault.png',
-    'peugeot': 'assets/images/brands/10_peugeot.png',
-    'hyundai': 'assets/images/brands/11_hyundai.png',
-    'kia': 'assets/images/brands/12_kia.png',
-    'tank': 'assets/images/brands/13_tank.png',
-    'geely': 'assets/images/brands/14_geely.png',
-    'lexus': 'assets/images/brands/15_lexus.png',
-    'dodgechallenger': 'assets/images/brands/16_dodge.png',
-    'dodge': 'assets/images/brands/16_dodge.png',
-  };
-
-  String _brandKey(String name) {
-    return name.toLowerCase().replaceAll(RegExp(r'[^0-9a-zа-я]'), '');
+  /// Навигация назад по уровням внутри селектора. Возвращает false,
+  /// если выбор уже на уровне марок — тогда вызывающий выходит из
+  /// селектора в обычный каталог.
+  bool _goBackSelection() {
+    if (_selectedProduct != null) {
+      setState(() => _selectedProduct = null);
+      _scrollToSection(_productsSectionKey);
+      return true;
+    }
+    if (_selectedEngine != null) {
+      setState(() {
+        _selectedEngine = null;
+        _engineNote = null;
+        _productsForEngine = [];
+      });
+      _productAnimController.reset();
+      _scrollToSection(_engineSectionKey);
+      return true;
+    }
+    if (_selectedModel != null) {
+      setState(() => _selectedModel = null);
+      _engineAnimController.reset();
+      _scrollToSection(_modelSectionKey);
+      return true;
+    }
+    if (_selectedBrand != null) {
+      setState(() => _selectedBrand = null);
+      _modelAnimController.reset();
+      _scrollToSection(_brandSectionKey);
+      return true;
+    }
+    return false;
   }
+
+  /// Системная кнопка «Назад» в селекторе (вызывается из
+  /// CatalogScreenState.handleBack через AppShell).
+  bool handleBack() {
+    if (_searchQuery.isNotEmpty) {
+      _searchController.clear();
+      setState(() => _searchQuery = '');
+      return true;
+    }
+    return _goBackSelection();
+  }
+
+  /// Перечитать выбранные объекты из стора после правок/удалений через
+  /// меню: старые снапшоты в _selected* иначе показывают прежние
+  /// название/фото и держат удалённые папки.
+  void _syncSelectionFromStore() {
+    if (!mounted) return;
+    setState(() {
+      _selectedBrand = _selectedBrand == null
+          ? null
+          : widget.store.productCategoryById(_selectedBrand!.id);
+      if (_selectedBrand == null) {
+        _selectedModel = null;
+        _selectedEngine = null;
+        _engineNote = null;
+        _productsForEngine = [];
+        _selectedProduct = null;
+        return;
+      }
+      _selectedModel = _selectedModel == null
+          ? null
+          : widget.store.productCategoryById(_selectedModel!.id);
+      if (_selectedModel == null ||
+          _selectedModel!.parentId != _selectedBrand!.id) {
+        _selectedModel = null;
+        _selectedEngine = null;
+        _engineNote = null;
+        _productsForEngine = [];
+        _selectedProduct = null;
+        return;
+      }
+      _selectedEngine = _selectedEngine == null
+          ? null
+          : widget.store.productCategoryById(_selectedEngine!.id);
+      if (_selectedEngine == null ||
+          _selectedEngine!.parentId != _selectedModel!.id) {
+        _selectedEngine = null;
+        _engineNote = null;
+        _productsForEngine = [];
+        _selectedProduct = null;
+        return;
+      }
+      _productsForEngine = _productsInEngine(_selectedEngine!);
+      _selectedProduct = _selectedProduct == null
+          ? null
+          : widget.store.productById(_selectedProduct!.id);
+    });
+  }
+
+  /// Добавить папку на текущем уровне селектора (parentId null — марка).
+  Future<void> _addFolder(String? parentId) async {
+    await showProductCategoryForm(context, widget.store, parentId: parentId);
+    _syncSelectionFromStore();
+  }
+
+  /// Добавить изделие в папку селектора: подбор со склада или ручное
+  /// создание через редактор (как в обычном каталоге).
+  Future<void> _addProductToCategory(String categoryId) async {
+    final store = widget.store;
+    final result = await showCatalogStockPicker(
+      context: context,
+      categoryId: categoryId,
+    );
+    if (result == null || !mounted) return;
+    if (result.createManually) {
+      final saved = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute<bool>(
+          builder: (_) => ProductEditorScreen(initialCategoryId: categoryId),
+        ),
+      );
+      if (saved == true && mounted) await store.reload();
+      _syncSelectionFromStore();
+      return;
+    }
+    if (result.productIds.isEmpty && result.materialIds.isEmpty) return;
+    await store.linkProductsToCategory(result.productIds, categoryId);
+    await store.linkMaterialsToCategory(result.materialIds, categoryId);
+    _syncSelectionFromStore();
+  }
+
+  // Нарезанные из коллажа 4x4 прозрачные PNG машин (assets/images/brands/)
+  // лежат в общей карте kCatalogBrandAssetByKey вверху файла — ей же
+  // пользуется обычный каталог для обложек корневых папок.
+  String _brandKey(String name) => catalogBrandKey(name);
 
   String _brandSlug(String name) {
     final s = name.toLowerCase().replaceAll('ё', 'е');
-    return s.replaceAll(RegExp(r'[^0-9a-zа-я]+'), '_').replaceAll(RegExp(r'_+'), '_').trim();
+    return s
+        .replaceAll(RegExp(r'[^0-9a-zа-я]+'), '_')
+        .replaceAll(RegExp(r'_+'), '_')
+        .trim();
   }
 
   String _modelSlug(String name) {
     final s = name.toLowerCase().replaceAll('ё', 'е');
-    return s.replaceAll(RegExp(r'[^0-9a-zа-я]+'), '_').replaceAll(RegExp(r'_+'), '_').trim().replaceAll('_', '');
+    return s
+        .replaceAll(RegExp(r'[^0-9a-zа-я]+'), '_')
+        .replaceAll(RegExp(r'_+'), '_')
+        .trim()
+        .replaceAll('_', '');
   }
 
   String _getBrandAssetPath(String brandName) {
-    final mapped = _brandAssetByKey[_brandKey(brandName)];
+    final mapped = kCatalogBrandAssetByKey[_brandKey(brandName)];
     if (mapped != null) return mapped;
     final slug = _brandSlug(brandName);
     return 'assets/brands/$slug.png';
@@ -1751,10 +2222,11 @@ class _SelectorScreenState extends State<_SelectorScreen>
     return 'assets/models/$slug.webp';
   }
 
-  // Long-press меню папки марки в селекторе: те же действия, что у папок
-  // в обычном каталоге (редактировать / добавить / выше / ниже / переместить
-  // / удалить). Тап по-прежнему выбирает марку через _onBrandTap.
-  Future<void> _showBrandFolderMenu(ProductCategory brand) async {
+  // Long-press меню папки в селекторе (марка, модель и двигатель):
+  // редактировать / добавить подпапку / добавить изделие / выше / ниже /
+  // переместить / удалить. Раньше меню было только у марки, а плитки
+  // моделей и двигателей без детей/изделий вообще не реагировали на тап.
+  Future<void> _showSelectorFolderMenu(ProductCategory brand) async {
     HapticFeedback.mediumImpact();
     final store = widget.store;
     final action = await showDialog<String>(
@@ -1779,6 +2251,14 @@ class _SelectorScreenState extends State<_SelectorScreen>
               ),
               title: const Text('Добавить подпапку'),
               onTap: () => Navigator.pop(dialogContext, 'add'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.add_circle_outline,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Добавить изделие'),
+              onTap: () => Navigator.pop(dialogContext, 'addProduct'),
             ),
             ListTile(
               leading: const Icon(
@@ -1831,63 +2311,49 @@ class _SelectorScreenState extends State<_SelectorScreen>
         await showProductCategoryForm(context, store, category: brand);
       case 'add':
         await showProductCategoryForm(context, store, parentId: brand.id);
+      case 'addProduct':
+        await _addProductToCategory(brand.id);
       case 'up':
         await store.moveProductCategory(brand.id, -1);
       case 'down':
         await store.moveProductCategory(brand.id, 1);
       case 'move':
-        await _moveBrandToFolder(brand);
+        await _moveSelectorFolder(brand);
       case 'delete':
-        await _deleteBrandFolder(brand);
+        await _deleteSelectorFolder(brand);
     }
+    _syncSelectionFromStore();
   }
 
-  Future<void> _moveBrandToFolder(ProductCategory brand) async {
+  Future<void> _moveSelectorFolder(ProductCategory folder) async {
     final store = widget.store;
-    final excluded = store.productCategoryDescendantIds(brand.id)..add(brand.id);
+    final excluded = store.productCategoryDescendantIds(folder.id)
+      ..add(folder.id);
     final available = store.productCategories
         .where((c) => !excluded.contains(c.id))
         .toList();
     if (!mounted) return;
-    final newParent = await showDialog<ProductCategory?>(
-      context: context,
-      builder: (_) => SimpleDialog(
-        title: const Text('Куда переместить марку?'),
-        children: [
-          ListTile(
-            leading: const Icon(Icons.folder_outlined),
-            title: const Text('В корень каталога'),
-            onTap: () => Navigator.pop(context, null),
-          ),
-          ...available.map(
-            (c) => ListTile(
-              leading: FolderIcon(
-                iconKey: c.icon,
-                colorValue: c.colorValue,
-                settings: store.settings,
-                size: 20,
-              ),
-              title: Text(c.name),
-              onTap: () => Navigator.pop(context, c),
-            ),
-          ),
-        ],
-      ),
+    // '' — корень, null — отмена: раньше отмена ошибочно перемещала
+    // папку в корень (moveProductCategoryToParent с null).
+    final picked = await showCatalogParentPicker(
+      context,
+      title: 'Куда переместить папку?',
+      available: available,
     );
-    if (!mounted) return;
-    await store.moveProductCategoryToParent(brand.id, newParent?.id);
-    if (_selectedBrand?.id == brand.id && mounted) {
-      setState(() => _selectedBrand = store.productCategoryById(brand.id));
-    }
+    if (picked == null || !mounted) return;
+    await store.moveProductCategoryToParent(
+      folder.id,
+      picked.isEmpty ? null : picked,
+    );
   }
 
-  Future<void> _deleteBrandFolder(ProductCategory brand) async {
+  Future<void> _deleteSelectorFolder(ProductCategory folder) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Удалить папку?'),
         content: Text(
-          'Папка «${brand.name}» и все её подпапки будут удалены. '
+          'Папка «${folder.name}» и все её подпапки будут удалены. '
           'Изделия останутся, но станут «без папки».',
         ),
         actions: [
@@ -1903,17 +2369,150 @@ class _SelectorScreenState extends State<_SelectorScreen>
       ),
     );
     if (confirm != true || !mounted) return;
-    final wasSelected = _selectedBrand?.id == brand.id;
-    await widget.store.deleteProductCategory(brand.id);
-    if (wasSelected && mounted) {
-      setState(() {
+    await widget.store.deleteProductCategory(folder.id);
+    if (!mounted) return;
+    // Сбросить выбор начиная с удалённой папки вниз по цепочке;
+    // _syncSelectionFromStore дополнительно уберёт висячие ссылки.
+    setState(() {
+      if (_selectedBrand?.id == folder.id) {
         _selectedBrand = null;
         _selectedModel = null;
         _selectedEngine = null;
         _engineNote = null;
         _productsForEngine = [];
         _selectedProduct = null;
-      });
+      } else if (_selectedModel?.id == folder.id) {
+        _selectedModel = null;
+        _selectedEngine = null;
+        _engineNote = null;
+        _productsForEngine = [];
+        _selectedProduct = null;
+      } else if (_selectedEngine?.id == folder.id) {
+        _selectedEngine = null;
+        _engineNote = null;
+        _productsForEngine = [];
+        _selectedProduct = null;
+      }
+    });
+  }
+
+  /// Long-press меню изделия в селекторе: открыть / редактировать /
+  /// переместить в папку / удалить (с подтверждением).
+  Future<void> _showSelectorProductMenu(Product product) async {
+    HapticFeedback.mediumImpact();
+    final store = widget.store;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('«${product.name}»'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.open_in_new_rounded,
+                color: Colors.lightBlueAccent,
+              ),
+              title: const Text('Открыть карточку'),
+              onTap: () => Navigator.pop(dialogContext, 'open'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.edit_outlined,
+                color: Colors.lightBlueAccent,
+              ),
+              title: const Text('Редактировать'),
+              onTap: () => Navigator.pop(dialogContext, 'edit'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.drive_file_move_outlined,
+                color: Colors.greenAccent,
+              ),
+              title: const Text('Переместить'),
+              onTap: () => Navigator.pop(dialogContext, 'move'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.redAccent,
+              ),
+              title: const Text(
+                'Удалить',
+                style: TextStyle(color: Colors.redAccent),
+              ),
+              onTap: () => Navigator.pop(dialogContext, 'delete'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Отмена'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case 'open':
+        _onProductTap(product);
+      case 'edit':
+        final saved = await Navigator.push<bool>(
+          context,
+          MaterialPageRoute<bool>(
+            builder: (_) => ProductEditorScreen(product: product),
+          ),
+        );
+        if (saved == true && mounted) await store.reload();
+        _syncSelectionFromStore();
+      case 'move':
+        final picked = await showCatalogParentPicker(
+          context,
+          title: 'Куда переместить изделие?',
+          available: store.productCategories.toList(),
+        );
+        if (picked == null || !mounted) return;
+        final targetId = picked.isEmpty ? null : picked;
+        final isPrimary = product.categoryId == targetId;
+        final newCategoryId = isPrimary ? null : product.categoryId;
+        final newCompatIds = product.compatibleCategoryIds
+            .where((id) => id != targetId)
+            .toList();
+        await store.saveProduct(
+          product.copyWith(
+            categoryId: newCategoryId,
+            clearCategory: isPrimary,
+            compatibleCategoryIds: [
+              ...newCompatIds,
+              if (targetId != null) targetId,
+            ],
+          ),
+        );
+        _syncSelectionFromStore();
+      case 'delete':
+        final confirm = await showDialog<bool>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('Удалить изделие?'),
+            content: Text(
+              'Изделие «${product.name}» будет удалено безвозвратно.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Удалить'),
+              ),
+            ],
+          ),
+        );
+        if (confirm != true || !mounted) return;
+        await store.deleteProduct(product);
+        _syncSelectionFromStore();
     }
   }
 
@@ -1922,7 +2521,11 @@ class _SelectorScreenState extends State<_SelectorScreen>
     final isSelected = _selectedBrand?.id == brand.id;
 
     final isEgrPlaceholder = _brandKey(brand.name) == 'egr';
-    final brandTextColor = widget.store.settings.textColor;
+    // Кастомное фото папки (галерея/камера или встроенная иконка из
+    // редактора) важнее PNG по имени марки: раньше оно здесь вообще
+    // не показывалось, и смена фото в селекторе выглядела сломанной.
+    final hasCustomPhoto = brand.photo != null && brand.photo!.isNotEmpty;
+    final photoAsset = catalogCategoryPhotoAsset(brand.photo);
 
     // Раньше у плитки марки не было обработчика нажатия (в отличие от
     // моделей/двигателей на InkWell) - из-за этого тапы в «1. Марка»
@@ -1931,99 +2534,137 @@ class _SelectorScreenState extends State<_SelectorScreen>
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _onBrandTap(brand),
-        onLongPress: () => _showBrandFolderMenu(brand),
+        onLongPress: () => _showSelectorFolderMenu(brand),
         borderRadius: BorderRadius.circular(16),
         child: Container(
           width: double.infinity,
           height: 80,
           decoration: catalogTileDecoration(
             context,
-            baseColor: _SelectorColors.cardBg,
-            borderColor: isSelected
-                ? _SelectorColors.accent
-                : _SelectorColors.cardBorder,
+            baseColor: _selCardBase,
+            borderColor: isSelected ? _selAccent : _selBorder,
             borderWidth: isSelected ? 2.5 : 1.5,
           ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Logo image
-            Center(
-              // 17-я позиция EGR: аккуратная стандартная иконка-заглушка
-              // вместо отсутствующего PNG. У остальных марок PNG - только
-              // картинка, название марки всегда подписано под ней.
-              child: isEgrPlaceholder
-                  ? _buildBrandFallback(brand)
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Image.asset(
-                          assetPath,
-                          height: 44,
-                          width: 80,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) =>
-                              _buildBrandFallback(brand),
-                        ),
-                        const SizedBox(height: 4),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 6),
-                          child: Text(
-                            brand.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: brandTextColor != null
-                                  ? Color(brandTextColor)
-                                  : _SelectorColors.textPrimary,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Logo image
+                Center(
+                  // 17-я позиция EGR: аккуратная стандартная иконка-заглушка
+                  // вместо отсутствующего PNG. У остальных марок PNG - только
+                  // картинка, название марки всегда подписано под ней.
+                  child: hasCustomPhoto
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(
+                              height: 44,
+                              width: 80,
+                              child: photoAsset != null
+                                  ? Image.asset(
+                                      photoAsset,
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) =>
+                                          _buildBrandFallback(brand),
+                                    )
+                                  : StoredImage(
+                                      fileName: brand.photo!,
+                                      folder:
+                                          PhotoService.categoryPhotosDirName,
+                                      fit: BoxFit.cover,
+                                    ),
                             ),
-                          ),
+                            const SizedBox(height: 4),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              child: Text(
+                                brand.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: _selText,
+                                ),
+                              ),
+                            ),
+                          ],
+                        )
+                      : isEgrPlaceholder
+                      ? _buildBrandFallback(brand)
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Image.asset(
+                              assetPath,
+                              height: 44,
+                              width: 80,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) =>
+                                  _buildBrandFallback(brand),
+                            ),
+                            const SizedBox(height: 4),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                              ),
+                              child: Text(
+                                brand.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: _selText,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                ),
+                // Selection overlay
+                if (isSelected)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: _selAccent.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(16),
                     ),
-            ),
-            // Selection overlay
-            if (isSelected)
-              Container(
-                decoration: BoxDecoration(
-                  color: _SelectorColors.accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-            // Checkmark
-            if (isSelected)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(
-                    color: _SelectorColors.accent,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: _SelectorColors.accent.withValues(alpha: 0.4),
-                        blurRadius: 6,
-                        spreadRadius: 1,
+                  ),
+                // Checkmark
+                if (isSelected)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        color: _selAccent,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: _selAccent.withValues(alpha: 0.4),
+                            blurRadius: 6,
+                            spreadRadius: 1,
+                          ),
+                        ],
                       ),
-                    ],
+                      child: Icon(
+                        Icons.check,
+                        size: 16,
+                        color: AppTheme.onColor(_selAccent),
+                      ),
+                    ),
                   ),
-                  child: const Icon(
-                    Icons.check,
-                    size: 16,
-                    color: _SelectorColors.bgStart,
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -2042,10 +2683,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
         const SizedBox(height: 4),
         Text(
           brand.name,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w600,
-            color: _SelectorColors.textSecondary,
+            color: _selTextSecondary,
           ),
           textAlign: TextAlign.center,
         ),
@@ -2055,24 +2696,30 @@ class _SelectorScreenState extends State<_SelectorScreen>
 
   Widget _buildModelCard(ProductCategory model) {
     final assetPath = _getModelAssetPath(model.name);
+    final modelPhotoAsset = catalogCategoryPhotoAsset(model.photo);
+    final modelHasPhoto = model.photo != null && model.photo!.isNotEmpty;
     final isSelected = _selectedModel?.id == model.id;
-    final hasEngineChildren = widget.store.productSubcategories(model.id).isNotEmpty;
+    final hasEngineChildren = widget.store
+        .productSubcategories(model.id)
+        .isNotEmpty;
 
     return SizedBox(
       width: double.infinity,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: hasEngineChildren ? () => _onModelTap(model) : null,
+          // Тап активен всегда: модель без двигателей открывает шаг
+          // двигателя с пустым состоянием и кнопкой добавления, а не
+          // «мёртвую» плитку с onTap: null.
+          onTap: () => _onModelTap(model),
+          onLongPress: () => _showSelectorFolderMenu(model),
           borderRadius: BorderRadius.circular(16),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: catalogTileDecoration(
               context,
-              baseColor: _SelectorColors.cardBg,
-              borderColor: isSelected
-                  ? _SelectorColors.accent
-                  : _SelectorColors.cardBorder,
+              baseColor: _selCardBase,
+              borderColor: isSelected ? _selAccent : _selBorder,
               borderWidth: isSelected ? 2.5 : 1.5,
             ),
             child: Row(
@@ -2089,12 +2736,15 @@ class _SelectorScreenState extends State<_SelectorScreen>
                         Image.asset(
                           assetPath,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => _buildModelFallback(model),
+                          errorBuilder: (_, __, ___) =>
+                              _buildModelFallback(model),
                         ),
                         if (isSelected)
                           Container(
                             decoration: BoxDecoration(
-                              color: _SelectorColors.accent.withValues(alpha: 0.15),
+                              color: _SelectorColors.accent.withValues(
+                                alpha: 0.15,
+                              ),
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
@@ -2146,7 +2796,9 @@ class _SelectorScreenState extends State<_SelectorScreen>
                   Icon(
                     Icons.chevron_right_rounded,
                     size: 24,
-                    color: isSelected ? _SelectorColors.accent : _SelectorColors.textMuted,
+                    color: isSelected
+                        ? _SelectorColors.accent
+                        : _SelectorColors.textMuted,
                   ),
               ],
             ),
@@ -2189,8 +2841,11 @@ class _SelectorScreenState extends State<_SelectorScreen>
   Widget _buildEngineItem(ProductCategory engine) {
     final isSelected = _selectedEngine?.id == engine.id;
     final products = widget.store.products
-        .where((p) =>
-            p.categoryId == engine.id || p.compatibleCategoryIds.contains(engine.id))
+        .where(
+          (p) =>
+              p.categoryId == engine.id ||
+              p.compatibleCategoryIds.contains(engine.id),
+        )
         .toList();
     final hasProducts = products.isNotEmpty;
     final name = engine.name.replaceFirst(' ⚠ нет даунпайпов', '');
@@ -2226,8 +2881,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
                         color: isSelected
                             ? _SelectorColors.accent
                             : hasProducts
-                                ? _SelectorColors.textPrimary
-                                : _SelectorColors.textMuted,
+                            ? _SelectorColors.textPrimary
+                            : _SelectorColors.textMuted,
                       ),
                     ),
                     if (!hasProducts)
@@ -2243,7 +2898,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
               ),
               if (hasProducts) ...[
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: _SelectorColors.accent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
@@ -2261,7 +2919,9 @@ class _SelectorScreenState extends State<_SelectorScreen>
                 Icon(
                   isSelected ? Icons.expand_less : Icons.chevron_right_rounded,
                   size: 22,
-                  color: isSelected ? _SelectorColors.accent : _SelectorColors.textMuted,
+                  color: isSelected
+                      ? _SelectorColors.accent
+                      : _SelectorColors.textMuted,
                 ),
               ] else
                 Icon(
@@ -2305,10 +2965,15 @@ class _SelectorScreenState extends State<_SelectorScreen>
                     ? Container(
                         width: 56,
                         height: 56,
-                        color: _SelectorColors.cardBorder.withValues(alpha: 0.3),
+                        color: _SelectorColors.cardBorder.withValues(
+                          alpha: 0.3,
+                        ),
                         child: Center(
-                          child: Icon(Icons.inventory_2_outlined,
-                              size: 24, color: _SelectorColors.textMuted),
+                          child: Icon(
+                            Icons.inventory_2_outlined,
+                            size: 24,
+                            color: _SelectorColors.textMuted,
+                          ),
                         ),
                       )
                     : SizedBox(
@@ -2332,7 +2997,9 @@ class _SelectorScreenState extends State<_SelectorScreen>
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: isSelected ? _SelectorColors.accent : _SelectorColors.textPrimary,
+                        color: isSelected
+                            ? _SelectorColors.accent
+                            : _SelectorColors.textPrimary,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -2349,7 +3016,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: hasStock
                                 ? Colors.greenAccent.withValues(alpha: 0.15)
@@ -2357,11 +3027,15 @@ class _SelectorScreenState extends State<_SelectorScreen>
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            hasStock ? 'В наличии: ${fmt(product.stock)}' : 'Нет в наличии',
+                            hasStock
+                                ? 'В наличии: ${fmt(product.stock)}'
+                                : 'Нет в наличии',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
-                              color: hasStock ? Colors.greenAccent : _SelectorColors.error,
+                              color: hasStock
+                                  ? Colors.greenAccent
+                                  : _SelectorColors.error,
                             ),
                           ),
                         ),
@@ -2388,11 +3062,18 @@ class _SelectorScreenState extends State<_SelectorScreen>
                     color: _SelectorColors.accent,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.check, size: 16, color: _SelectorColors.bgStart),
+                  child: const Icon(
+                    Icons.check,
+                    size: 16,
+                    color: _SelectorColors.bgStart,
+                  ),
                 )
               else
-                Icon(Icons.chevron_right_rounded,
-                    size: 22, color: _SelectorColors.textMuted),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: _SelectorColors.textMuted,
+                ),
             ],
           ),
         ),
@@ -2408,7 +3089,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: _SelectorColors.textPrimary),
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: _SelectorColors.textPrimary,
+          ),
           onPressed: widget.onBackToCatalog,
         ),
         title: const Text(
@@ -2422,7 +3106,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
         centerTitle: true,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh_rounded, color: _SelectorColors.textPrimary),
+            icon: const Icon(
+              Icons.refresh_rounded,
+              color: _SelectorColors.textPrimary,
+            ),
             tooltip: 'Сбросить выбор',
             onPressed: _clearSelection,
           ),
@@ -2447,10 +3134,16 @@ class _SelectorScreenState extends State<_SelectorScreen>
                 decoration: InputDecoration(
                   hintText: 'Поиск по номеру пайпа (например, 25)',
                   hintStyle: TextStyle(color: _SelectorColors.textMuted),
-                  prefixIcon: Icon(Icons.search, color: _SelectorColors.textMuted),
+                  prefixIcon: Icon(
+                    Icons.search,
+                    color: _SelectorColors.textMuted,
+                  ),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
-                          icon: Icon(Icons.clear, color: _SelectorColors.textMuted),
+                          icon: Icon(
+                            Icons.clear,
+                            color: _SelectorColors.textMuted,
+                          ),
                           onPressed: () {
                             _searchController.clear();
                             setState(() => _searchQuery = '');
@@ -2460,14 +3153,19 @@ class _SelectorScreenState extends State<_SelectorScreen>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              icon: Icon(Icons.qr_code_scanner_rounded,
-                                  color: _SelectorColors.accent),
+                              icon: Icon(
+                                Icons.qr_code_scanner_rounded,
+                                color: _SelectorColors.accent,
+                              ),
                               tooltip: 'Сканировать QR/штрихкод',
                               onPressed: () {
                                 // TODO: Implement scanner
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                      content: Text('Сканер будет добавлен в следующем обновлении')),
+                                    content: Text(
+                                      'Сканер будет добавлен в следующем обновлении',
+                                    ),
+                                  ),
                                 );
                               },
                             ),
@@ -2478,19 +3176,27 @@ class _SelectorScreenState extends State<_SelectorScreen>
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide(
-                        color: _SelectorColors.cardBorder, width: 1.5),
+                      color: _SelectorColors.cardBorder,
+                      width: 1.5,
+                    ),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide(
-                        color: _SelectorColors.cardBorder, width: 1.5),
+                      color: _SelectorColors.cardBorder,
+                      width: 1.5,
+                    ),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(color: _SelectorColors.accent, width: 2),
+                    borderSide: BorderSide(
+                      color: _SelectorColors.accent,
+                      width: 2,
+                    ),
                   ),
                 ),
-                onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+                onChanged: (v) =>
+                    setState(() => _searchQuery = v.trim().toLowerCase()),
                 onSubmitted: (_) {},
               ),
             ),
@@ -2529,8 +3235,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
                       subtitle: _selectedBrand == null
                           ? 'Сначала выберите марку'
                           : _selectedModel != null
-                              ? 'Выбрано: ${_selectedModel!.name}'
-                              : 'Модель не выбрана',
+                          ? 'Выбрано: ${_selectedModel!.name}'
+                          : 'Модель не выбрана',
                     ),
                     const SizedBox(height: 12),
                     SizeTransition(
@@ -2542,8 +3248,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
                       child: _selectedBrand == null
                           ? _buildDisabledState('Сначала выберите марку')
                           : _models.isEmpty
-                              ? _buildEmptyState('Моделей не найдено')
-                              : _buildModelGrid(),
+                          ? _buildEmptyState('Моделей не найдено')
+                          : _buildModelGrid(),
                     ),
 
                     const SizedBox(height: 24),
@@ -2555,8 +3261,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
                       subtitle: _selectedModel == null
                           ? 'Сначала выберите модель'
                           : _selectedEngine != null
-                              ? 'Выбрано: ${_selectedEngine!.name.replaceFirst(" ⚠ нет даунпайпов", "")}'
-                              : 'Двигатель не выбран',
+                          ? 'Выбрано: ${_selectedEngine!.name.replaceFirst(" ⚠ нет даунпайпов", "")}'
+                          : 'Двигатель не выбран',
                     ),
                     const SizedBox(height: 12),
                     SizeTransition(
@@ -2568,12 +3274,13 @@ class _SelectorScreenState extends State<_SelectorScreen>
                       child: _selectedModel == null
                           ? _buildDisabledState('Сначала выберите модель')
                           : _engines.isEmpty
-                              ? _buildEmptyState('Двигателей не найдено')
-                              : _buildEngineList(),
+                          ? _buildEmptyState('Двигателей не найдено')
+                          : _buildEngineList(),
                     ),
 
                     // Product list for selected engine
-                    if (_selectedEngine != null && _productsForEngine.isNotEmpty) ...[
+                    if (_selectedEngine != null &&
+                        _productsForEngine.isNotEmpty) ...[
                       const SizedBox(height: 24),
                       SizeTransition(
                         sizeFactor: CurvedAnimation(
@@ -2659,10 +3366,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
       child: Center(
         child: Text(
           message,
-          style: TextStyle(
-            fontSize: 14,
-            color: _SelectorColors.textMuted,
-          ),
+          style: TextStyle(fontSize: 14, color: _SelectorColors.textMuted),
           textAlign: TextAlign.center,
         ),
       ),
@@ -2681,10 +3385,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
       child: Center(
         child: Text(
           message,
-          style: TextStyle(
-            fontSize: 14,
-            color: _SelectorColors.warning,
-          ),
+          style: TextStyle(fontSize: 14, color: _SelectorColors.warning),
           textAlign: TextAlign.center,
         ),
       ),
@@ -2695,8 +3396,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
     final filtered = _searchQuery.isEmpty
         ? _brands
         : _brands
-            .where((c) => c.name.toLowerCase().contains(_searchQuery))
-            .toList();
+              .where((c) => c.name.toLowerCase().contains(_searchQuery))
+              .toList();
 
     if (filtered.isEmpty) {
       return _buildEmptyState('Марок не найдено');
@@ -2720,8 +3421,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
     final filtered = _searchQuery.isEmpty
         ? _models
         : _models
-            .where((c) => c.name.toLowerCase().contains(_searchQuery))
-            .toList();
+              .where((c) => c.name.toLowerCase().contains(_searchQuery))
+              .toList();
 
     if (filtered.isEmpty) {
       return _buildEmptyState('Моделей не найдено');
@@ -2756,9 +3457,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
     final filtered = _searchQuery.isEmpty
         ? _engines
         : _engines
-            .where((c) =>
-                c.name.toLowerCase().contains(_searchQuery))
-            .toList();
+              .where((c) => c.name.toLowerCase().contains(_searchQuery))
+              .toList();
 
     if (filtered.isEmpty) {
       return _buildEmptyState('Двигателей не найдено');
@@ -2766,10 +3466,12 @@ class _SelectorScreenState extends State<_SelectorScreen>
 
     return Column(
       children: filtered
-          .map((e) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: _buildEngineItem(e),
-              ))
+          .map(
+            (e) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: _buildEngineItem(e),
+            ),
+          )
           .toList(),
     );
   }
@@ -2778,10 +3480,12 @@ class _SelectorScreenState extends State<_SelectorScreen>
     final filtered = _searchQuery.isEmpty
         ? _productsForEngine
         : _productsForEngine
-            .where((p) =>
-                p.name.toLowerCase().contains(_searchQuery) ||
-                p.article.toLowerCase().contains(_searchQuery))
-            .toList();
+              .where(
+                (p) =>
+                    p.name.toLowerCase().contains(_searchQuery) ||
+                    p.article.toLowerCase().contains(_searchQuery),
+              )
+              .toList();
 
     return Container(
       decoration: BoxDecoration(
@@ -2803,8 +3507,11 @@ class _SelectorScreenState extends State<_SelectorScreen>
                     color: _SelectorColors.accent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(Icons.list_alt_rounded,
-                      size: 18, color: _SelectorColors.accent),
+                  child: Icon(
+                    Icons.list_alt_rounded,
+                    size: 18,
+                    color: _SelectorColors.accent,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Text(
@@ -2843,8 +3550,11 @@ class _SelectorScreenState extends State<_SelectorScreen>
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new,
-                      size: 20, color: _SelectorColors.textSecondary),
+                  icon: const Icon(
+                    Icons.arrow_back_ios_new,
+                    size: 20,
+                    color: _SelectorColors.textSecondary,
+                  ),
                   onPressed: () => setState(() => _selectedProduct = null),
                   tooltip: 'К списку изделий',
                 ),
@@ -2862,8 +3572,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
                 ),
                 if (product.article.isNotEmpty)
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: _SelectorColors.accent.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
@@ -2905,7 +3617,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
                   ),
                 ),
                 const SizedBox(width: 12),
-                if (product.wholesalePrice != null && product.wholesalePrice! > 0)
+                if (product.wholesalePrice != null &&
+                    product.wholesalePrice! > 0)
                   Expanded(
                     child: _PriceTile(
                       label: 'Опт',
@@ -2945,10 +3658,12 @@ class _SelectorScreenState extends State<_SelectorScreen>
           if (product.components.isNotEmpty) ...[
             _buildDescriptionSection(
               'МАТЕРИАЛЫ И КОМПОНЕНТЫ',
-              product.components.map((c) {
-                final material = store.materialById(c.materialId);
-                return '• ${material?.name ?? c.materialName}: ${fmt(c.quantity)} ${c.unit} × ${money(material?.price ?? c.price)} = ${money(c.amount)}';
-              }).join('\n'),
+              product.components
+                  .map((c) {
+                    final material = store.materialById(c.materialId);
+                    return '• ${material?.name ?? c.materialName}: ${fmt(c.quantity)} ${c.unit} × ${money(material?.price ?? c.price)} = ${money(c.amount)}';
+                  })
+                  .join('\n'),
               Icons.layers_outlined,
             ),
             const SizedBox(height: 12),
@@ -3000,7 +3715,9 @@ class _SelectorScreenState extends State<_SelectorScreen>
         decoration: BoxDecoration(
           color: _SelectorColors.cardBorder.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _SelectorColors.cardBorder.withValues(alpha: 0.5)),
+          border: Border.all(
+            color: _SelectorColors.cardBorder.withValues(alpha: 0.5),
+          ),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

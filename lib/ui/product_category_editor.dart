@@ -96,6 +96,19 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
     setState(() => _photo = null);
   }
 
+  /// Выбрать встроенную иконку марки (assets/images/brands/N_*.png).
+  /// Значение хранится в том же поле photo ('brands/N_*.png'), поэтому
+  /// отдельная колонка/миграция БД не нужны; превью и карточки находят
+  /// картинку через asset-fallback StoredImage.
+  Future<void> _selectBuiltinBrand(String value) async {
+    if (_photo != null && _newPhotos.contains(_photo)) {
+      await PhotoService.instance.deleteCategoryPhoto(_photo!);
+      _newPhotos.remove(_photo);
+    }
+    if (!mounted) return;
+    setState(() => _photo = value);
+  }
+
   Future<void> _save(AppStore store) async {
     if (!_formKey.currentState!.validate()) return;
     final isNew = widget.category == null;
@@ -285,6 +298,57 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
                     ),
                   ],
                 ),
+              const SizedBox(height: 20),
+              const SectionTitle('Встроенная иконка марки (16 PNG)'),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: kBuiltinBrandIcons.map((entry) {
+                  final value = entry.$1;
+                  final label = entry.$2;
+                  final selected = _photo == value;
+                  final scheme = Theme.of(context).colorScheme;
+                  return GestureDetector(
+                    onTap: () => _selectBuiltinBrand(value),
+                    behavior: HitTestBehavior.opaque,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 72,
+                          height: 52,
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: scheme.surfaceContainerHighest
+                                .withValues(alpha: 0.3),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: selected
+                                  ? scheme.primary
+                                  : scheme.outline.withValues(alpha: 0.3),
+                              width: selected ? 2 : 1,
+                            ),
+                          ),
+                          child: Image.asset(
+                            'assets/images/$value',
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => FolderIcon(
+                              iconKey: 'car',
+                              colorValue: _colorValue,
+                              settings:
+                                  context.read<AppStore>().settings,
+                              size: 36,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(label, style: const TextStyle(fontSize: 10)),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
               const SizedBox(height: 20),
               const SectionTitle('Иконка папки'),
               const SizedBox(height: 10),
