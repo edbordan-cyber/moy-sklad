@@ -3,11 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
-import '../models/material_item.dart';
 import '../models/product.dart';
 import '../models/product_category.dart';
 import '../services/photo_service.dart';
-import '../theme.dart';
 import '../utils.dart';
 import 'catalog_stock_picker_dialog.dart';
 import 'folder_icon.dart';
@@ -88,7 +86,7 @@ class CatalogScreenState extends State<CatalogScreen> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => ProductDetailScreen(product: product),
+        builder: (_) => ProductDetailScreen(productId: product.id),
       ),
     );
     if (mounted) await context.read<AppStore>().reload();
@@ -157,7 +155,7 @@ class CatalogScreenState extends State<CatalogScreen> {
       ),
     );
     if (!mounted || newParent == null) return;
-    await store.moveProductCategory(cat.id, newParent.id);
+    await store.moveProductCategoryToParent(cat.id, newParent.id);
   }
 
   Future<void> _deleteFolder(AppStore store, ProductCategory cat) async {
@@ -258,7 +256,7 @@ class CatalogScreenState extends State<CatalogScreen> {
       ),
     );
     if (newParent == null && !mounted) return;
-    await store.moveProductCategory(cat.id, newParent?.id);
+    await store.moveProductCategoryToParent(cat.id, newParent?.id);
   }
 
   Future<void> _showProductCardMenu(AppStore store, Product product) async {
@@ -1307,11 +1305,13 @@ class _ProductCompactCard extends StatelessWidget {
                             color: scheme.onSurface.withValues(alpha: 0.3)),
                       ),
                     )
-                  : StoredImage(
-                      fileName: product.photos.first,
+                  : SizedBox(
                       width: 48,
                       height: 48,
-                      fit: BoxFit.cover,
+                      child: StoredImage(
+                        fileName: product.photos.first,
+                        fit: BoxFit.cover,
+                      ),
                     ),
             ),
             const SizedBox(width: 12),
@@ -1969,11 +1969,13 @@ class _SelectorScreenState extends State<_SelectorScreen>
                               size: 24, color: _SelectorColors.textMuted),
                         ),
                       )
-                    : StoredImage(
-                        fileName: product.photos.first,
+                    : SizedBox(
                         width: 56,
                         height: 56,
-                        fit: BoxFit.cover,
+                        child: StoredImage(
+                          fileName: product.photos.first,
+                          fit: BoxFit.cover,
+                        ),
                       ),
               ),
               const SizedBox(width: 12),

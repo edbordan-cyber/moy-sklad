@@ -125,6 +125,17 @@ class AppStore extends ChangeNotifier {
     await reload();
   }
 
+  /// Переместить папку к новому родителю (null — в корень).
+  Future<void> moveProductCategoryToParent(String id, String? newParentId) async {
+    final cat = productCategoryById(id);
+    if (cat == null) return;
+    // Prevent moving into own descendants
+    final descendants = productCategoryDescendantIds(id);
+    if (newParentId != null && descendants.contains(newParentId)) return;
+    await _db.updateProductCategory(cat.copyWith(parentId: newParentId));
+    await reload();
+  }
+
   /// Сохранить порядок папок после drag-and-drop в пределах одного родителя.
   Future<void> reorderProductCategories(
     String? parentId,
