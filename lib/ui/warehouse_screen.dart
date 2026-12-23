@@ -87,6 +87,11 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     final saved = await showMaterialEditor(context, item);
     if (saved == null || !mounted) return;
     await store.saveMaterial(saved);
+    // Сбрасываем кэш после сохранения, чтобы гарантировать обновление списка
+    _cachedMaterials = null;
+    _cachedMaterialsSource = null;
+    _materialsCacheKey = '';
+    if (mounted) setState(() {});
   }
 
   Future<void> _adjust(AppStore store, MaterialItem item, double delta) async {
@@ -341,7 +346,14 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                       builder: (_) => const ProductEditorScreen(),
                     ),
                   ).then((saved) {
-                    if (saved == true && mounted) store.reload();
+                    if (saved == true && mounted) {
+                      store.reload();
+                      // Сбрасываем кэш после сохранения
+                      _cachedFinished = null;
+                      _cachedFinishedSource = null;
+                      _finishedCacheKey = '';
+                      setState(() {});
+                    }
                   });
                 } else {
                   _openEditor(store, null);

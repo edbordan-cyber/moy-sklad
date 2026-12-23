@@ -40,8 +40,8 @@ class _MaterialEditorSheetState extends State<MaterialEditorSheet> {
     super.initState();
     final item = widget.item;
     _name = TextEditingController(text: item?.name ?? '');
-    _stock = TextEditingController(text: item == null ? '' : fmt(item.stock));
-    _price = TextEditingController(text: item == null ? '' : fmt(item.price));
+    _stock = TextEditingController(text: item == null ? '0' : fmt(item.stock));
+    _price = TextEditingController(text: item == null ? '0' : fmt(item.price));
     _threshold = TextEditingController(
       text: item == null ? '0' : fmt(item.minThreshold),
     );
