@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
 import '../models/order_item.dart';
+import '../services/photo_service.dart';
 import '../utils.dart';
 import '../theme.dart';
 import 'widgets.dart';
@@ -107,6 +108,7 @@ class OrdersScreen extends StatelessWidget {
         : item.materialId != null
         ? 'Со склада'
         : 'Вручную';
+    final (photoFileName, photoFolder) = _itemPhoto(item, store);
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 6),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -118,6 +120,8 @@ class OrdersScreen extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                _itemThumbnail(context, photoFileName, photoFolder),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -192,6 +196,51 @@ class OrdersScreen extends StatelessWidget {
               ],
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Имя файла фото и папка хранилища для позиции: фото изделия (product_photos)
+  /// или материала (material_photos). Возвращает (null, ...) если фото нет.
+  (String?, String) _itemPhoto(OrderItem item, AppStore store) {
+    if (item.productId != null) {
+      final p = store.products.firstWhereOrNull((x) => x.id == item.productId);
+      if (p != null && p.photos.isNotEmpty) {
+        return (p.photos.first, PhotoService.photosDirName);
+      }
+    } else if (item.materialId != null) {
+      final m = store.materials.firstWhereOrNull((x) => x.id == item.materialId);
+      if (m != null && m.photos.isNotEmpty) {
+        return (m.photos.first, PhotoService.materialPhotosDirName);
+      }
+    }
+    return (null, PhotoService.photosDirName);
+  }
+
+  /// Компактная миниатюра 56×56 со скруглением 8 px и BoxFit.cover.
+  /// Если фото нет — иконка-заглушка того же размера вместо серого блока.
+  Widget _itemThumbnail(BuildContext context, String? fileName, String folder) {
+    final stub = Container(
+      width: 56,
+      height: 56,
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.image_outlined,
+        size: 26,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    );
+    if (fileName == null) return stub;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox.fromSize(
+        size: const Size(56, 56),
+        child: StoredImage(
+          fileName: fileName,
+          fit: BoxFit.cover,
+          folder: folder,
+          placeholder: stub,
         ),
       ),
     );
