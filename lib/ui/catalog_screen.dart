@@ -1357,7 +1357,11 @@ class _FolderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final store = context.read<AppStore>();
     final scheme = Theme.of(context).colorScheme;
+    final displayMode = store.settings.catalogDisplayMode;
+    final isCompact = displayMode == 1;
+
     final photo = category.photo;
     final hasPhoto = photo != null && photo.isNotEmpty;
     // Встроенная обложка марки из редактора ('brands/N_*.png') или,
@@ -1367,6 +1371,13 @@ class _FolderCard extends StatelessWidget {
         ? catalogBrandAssetForName(category.name)
         : null;
 
+    // Определяем размеры в зависимости от режима
+    final double cardAspectRatio = isCompact ? 1.0 : 16 / 9;
+    final double padding = isCompact ? 4.0 : 8.0;
+    final double titleFontSize = isCompact ? 11.0 : 16.0;
+    final double borderRadius = isCompact ? 10.0 : 16.0;
+    final double borderWidth = isCompact ? 1.0 : 1.5;
+
     return GestureDetector(
       // opaque: тап срабатывает по всей карточке, включая градиентный
       // оверлей и прозрачные области Stack (раньше хит-тест мог теряться).
@@ -1374,19 +1385,20 @@ class _FolderCard extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        margin: const EdgeInsets.symmetric(horizontal: 2, vertical: isCompact ? 3 : 6),
         decoration: catalogTileDecoration(
           context,
-          baseColor: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-          borderColor: scheme.outline.withValues(alpha: 0.2),
+          baseColor: scheme.surfaceContainerHighest.withValues(alpha: isCompact ? 0.2 : 0.3),
+          borderColor: scheme.outline.withValues(alpha: isCompact ? 0.2 : 0.2),
+          borderWidth: borderWidth,
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(borderRadius),
           child: Stack(
             children: [
               // Left container: photo / icon (no text)
               AspectRatio(
-                aspectRatio: 16 / 9,
+                aspectRatio: cardAspectRatio,
                 child: hasPhoto && photoAsset != null
                     ? SizedBox.expand(
                         child: Stack(
@@ -1440,7 +1452,7 @@ class _FolderCard extends StatelessWidget {
                               ),
                             ),
                             Padding(
-                              padding: const EdgeInsets.all(8),
+                              padding: EdgeInsets.all(padding),
                               child: Image.asset(
                                 brandAsset,
                                 fit: BoxFit.contain,
@@ -1453,47 +1465,51 @@ class _FolderCard extends StatelessWidget {
                     : Container(
                         // Empty state - just the tile background color
                         decoration: BoxDecoration(
-                          color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
+                          color: scheme.surfaceContainerHighest.withValues(alpha: isCompact ? 0.2 : 0.3),
                         ),
                       ),
               ),
               // Right side: title and status below
-              Positioned(
-                left: 80,
-                right: 12,
-                top: 0,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Title row with edit button
-                    Row(
-                      children: [
-                        // Title: 2-3 line wrap, large contrast
-                        Expanded(
-                          child: Text(
-                            category.name,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onSurface,
-                              height: 1.2,
+              // Title shows only in tile mode (not compact)
+              if (!isCompact)
+                Positioned(
+                  left: 70,
+                  right: 12,
+                  top: 0,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Title row with edit button
+                      Row(
+                        children: [
+                          // Title: 2-3 line wrap, large contrast
+                          Expanded(
+                            child: Text(
+                              category.name,
+                              style: TextStyle(
+                                fontSize: titleFontSize,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onSurface,
+                                height: 1.2,
+                              ),
+                              maxLines: isCompact ? 1 : 3,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                        // Compact edit button (opens edit form, doesn't interfere with onTap)
-                        IconButton(
-                          icon: const Icon(Icons.edit_outlined, size: 16, color: Colors.grey),
-                          tooltip: 'Редактировать',
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
-                          onPressed: () => showProductCategoryForm(context, context.read<AppStore>(), category: category),
-                        ),
-                      ],
+                          // Compact edit button (opens edit form, doesn't interfere with onTap)
+                          if (!isCompact)
+                            IconButton(
+                              icon: const Icon(Icons.edit_outlined, size: 16, color: Colors.grey),
+                              tooltip: 'Редактировать',
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+                              onPressed: () => showProductCategoryForm(context, context.read<AppStore>(), category: category),
+                            ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: isCompact ? 1 : 2),
                     // Status subtitle (empty by default, set by caller if needed)
                     const Text(''),
                   ],
