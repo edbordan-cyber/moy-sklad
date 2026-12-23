@@ -33,7 +33,6 @@ class MoySkladApp extends StatelessWidget {
     child: Consumer<AppStore>(
       builder: (context, store, _) {
         final settings = store.settings;
-        final background = AppTheme.backgroundDecoration(settings);
         final mode = switch (settings.themeMode) {
           1 => ThemeMode.light,
           2 => ThemeMode.dark,
@@ -59,6 +58,10 @@ class MoySkladApp extends StatelessWidget {
           // устройствах это вызывает зависание UI при включённом градиенте.
           builder: (context, child) {
             final content = child ?? const SizedBox.shrink();
+            final background = AppTheme.backgroundDecoration(
+              settings,
+              brightness: Theme.of(context).brightness,
+            );
             final body = background == null
                 ? content
                 : Stack(

@@ -40,6 +40,17 @@ extension AppThemeKindLabel on AppThemeKind {
   };
 }
 
+/// Статусные цвета, читаемые и на светлом, и на тёмном фоне.
+extension AppStatusColors on ColorScheme {
+  bool get _light => brightness == Brightness.light;
+  Color get success =>
+      _light ? const Color(0xFF15803D) : const Color(0xFF69F0AE);
+  Color get warning =>
+      _light ? const Color(0xFFB45309) : const Color(0xFFFFD740);
+  Color get info => _light ? const Color(0xFF0369A1) : const Color(0xFF40C4FF);
+  Color get danger => _light ? error : const Color(0xFFFF5252);
+}
+
 /// Цвета темы: база для ColorScheme + градиент (фон/шапка/карточки папок).
 class _ThemeColors {
   final Color seed;
@@ -173,8 +184,18 @@ class AppTheme {
 
   /// Эффективный фон приложения (декорация) по настройкам, либо null,
   /// если используется стандартный фон темы.
-  static BoxDecoration? backgroundDecoration(AppSettings settings) {
-    final kind = kindFromIndex(settings.themeIndex);
+  static BoxDecoration? backgroundDecoration(
+    AppSettings settings, {
+    Brightness brightness = Brightness.dark,
+  }) {
+    var kind = kindFromIndex(settings.themeIndex);
+    if (brightness == Brightness.dark && kind == AppThemeKind.daylight) {
+      kind = AppThemeKind.emerald;
+    }
+    Color adapt(Color c) =>
+        brightness == Brightness.light && luminance(c) < 0.5
+            ? Color.lerp(c, const Color(0xFFFFFFFF), 0.85)!
+            : c;
     final colors = _themeColors[kind]!;
     final start = settings.gradientStartColor != null
         ? Color(settings.gradientStartColor!)
@@ -190,8 +211,8 @@ class AppTheme {
           : colors.seed;
       final useThree = settings.backgroundGradientColorCount >= 3;
       final gradientColors = useThree
-          ? [startColor, midColor, endColor]
-          : [startColor, endColor];
+          ? [adapt(startColor), adapt(midColor), adapt(endColor)]
+          : [adapt(startColor), adapt(endColor)];
       final stops = useThree ? const [0.0, 0.5, 1.0] : null;
       if (settings.backgroundGradientKind == 1) {
         return BoxDecoration(
@@ -213,7 +234,7 @@ class AppTheme {
         ),
       );
     }
-    if (start != null) return BoxDecoration(color: start);
+    if (start != null) return BoxDecoration(color: adapt(start));
     return null;
   }
 
@@ -471,30 +492,31 @@ class AppTheme {
     final effectiveBrightness = brightness ??
         (kind == AppThemeKind.daylight ? Brightness.light : Brightness.dark);
     final hasCustomBackground = backgroundDecoration(settings) != null;
-    // Для светлого режима берём нейтральные светлые поверхности, если пользователь
-    // не задал свои цвета вручную, чтобы текст/контраст оставались читаемыми.
-    final usePresetSurfaces = settings.surfaceColor == null &&
-        settings.textColor == null &&
-        settings.textSecondaryColor == null;
-    final baseColors = _themeColors[kind]!;
-    final colors = (effectiveBrightness == Brightness.light && usePresetSurfaces)
-        ? const _ThemeColors(
-            seed: Color(0xFF0E9F8A),
-            surface: Color(0xFFF7F8FA),
-            canvas: Color(0xFFFFFFFF),
-            card: Color(0xFFFFFFFF),
-            gradientStart: Color(0xFFEAF6F2),
-            gradientEnd: Color(0xFFD3ECE6),
-          )
-        : baseColors;
+    final isLight = effectiveBrightness == Brightness.light;
+    final colors = isLight
+        ? _themeColors[AppThemeKind.daylight]!
+        : _themeColors[kind == AppThemeKind.daylight
+            ? AppThemeKind.emerald
+            : kind]!;
+    // Свои цвета поверхностей и текста применяются только в том режиме,
+    // где они читаемы: тёмная карточка не должна попасть в светлую тему.
+    final surface = settings.surfaceColor != null &&
+            (luminance(Color(settings.surfaceColor!)) > 0.4) == isLight
+        ? settings.surfaceColor
+        : null;
+    final background = surface != null ? Color(surface) : colors.surface;
+    int? readable(int? argb) =>
+        argb != null && contrastRatio(Color(argb), background) >= 3
+            ? argb
+            : null;
     return _buildTheme(
       colors,
       effectiveBrightness,
       accentColor: settings.accentColor,
-      surfaceColor: settings.surfaceColor,
+      surfaceColor: surface,
       buttonColor: settings.buttonColor,
-      textColor: settings.textColor,
-      textSecondaryColor: settings.textSecondaryColor,
+      textColor: readable(settings.textColor),
+      textSecondaryColor: readable(settings.textSecondaryColor),
       transparentScaffoldBackground: hasCustomBackground,
     );
   }

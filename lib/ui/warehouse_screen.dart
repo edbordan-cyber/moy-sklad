@@ -307,7 +307,9 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     if (notification is ScrollUpdateNotification) {
       final delta = notification.scrollDelta ?? 0;
       // Порог, чтобы исключить дрожание на границе скролла.
-      if (delta > 4 && _headerVisible.value) {
+      if (delta > 4 &&
+          _headerVisible.value &&
+          notification.metrics.maxScrollExtent > _headerExtent() + 48) {
         _headerVisible.value = false;
       } else if (delta < -4 && !_headerVisible.value) {
         _headerVisible.value = true;
@@ -372,37 +374,34 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
           return SafeArea(
             top: true,
             bottom: false,
-            child: NotificationListener<ScrollNotification>(
+            child: Column(
+              children: [
+                // Шапка стоит над списком, а не внутри него: карточки не
+                // заезжают под фильтры и не прыгают при её сворачивании.
+                ValueListenableBuilder<bool>(
+                  valueListenable: _headerVisible,
+                  builder: (context, headerVisible, _) => ClipRect(
+                    child: AnimatedSize(
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeInOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: headerVisible
+                          ? SizedBox(
+                              height: headerHeight,
+                              child: Material(
+                                color: Theme.of(context).scaffoldBackgroundColor,
+                                child: _buildCollapsibleHeader(store),
+                              ),
+                            )
+                          : const SizedBox(width: double.infinity, height: 0),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: NotificationListener<ScrollNotification>(
               onNotification: _onScrollNotification,
               child: CustomScrollView(
                 slivers: [
-                  // Верхняя панель (заголовок, вкладки, поиск, фильтры/каскад)
-                  // сворачивается/возвращается плавно и синхронно со списком:
-                  // список всегда начинается строго ниже панели и никогда не
-                  // заезжает под неё (без overlay/Stack). Изолированный
-                  // ValueListenableBuilder перерисовывает только шапку, не
-                  // затрагивая карточки списка при каждом изменении скролла.
-                  ValueListenableBuilder<bool>(
-                    valueListenable: _headerVisible,
-                    builder: (context, headerVisible, _) => SliverToBoxAdapter(
-                      child: ClipRect(
-                        child: AnimatedSize(
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeInOutCubic,
-                          alignment: Alignment.topCenter,
-                          child: headerVisible
-                              ? SizedBox(
-                                  height: headerHeight,
-                                  child: Material(
-                                    color: Theme.of(context).scaffoldBackgroundColor,
-                                    child: _buildCollapsibleHeader(store),
-                                  ),
-                                )
-                              : const SizedBox(width: double.infinity, height: 0),
-                        ),
-                      ),
-                    ),
-                  ),
                   if (_tabIndex == 0)
                     ..._buildFinishedSlivers(store)
                   else ...[
@@ -461,6 +460,9 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                   ],
                 ],
               ),
+            ),
+                ),
+              ],
             ),
           );
         },

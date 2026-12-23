@@ -2,6 +2,8 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
+import '../theme.dart';
+
 /// Действия контекстного меню карточки склада.
 enum CardMoveMenuAction { up, down, edit, delete }
 
@@ -85,7 +87,7 @@ Future<CardMoveMenuAction?> showCardMoveMenu(
                 shadowColor: Colors.black54,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(20),
-                  side: const BorderSide(color: Colors.white12),
+                  side: BorderSide(color: scheme.outlineVariant),
                 ),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 360),
@@ -119,7 +121,7 @@ Future<CardMoveMenuAction?> showCardMoveMenu(
                             ),
                           ),
                         if (showQuickActions) ...[
-                          const Divider(height: 10, color: Colors.white12),
+                          Divider(height: 10, color: scheme.outlineVariant),
                           item(
                             CardMoveMenuAction.edit,
                             Icons.edit_outlined,
@@ -129,7 +131,7 @@ Future<CardMoveMenuAction?> showCardMoveMenu(
                             CardMoveMenuAction.delete,
                             Icons.delete_outline_rounded,
                             'Удалить',
-                            color: Colors.redAccent,
+                            color: scheme.danger,
                           ),
                         ],
                       ],

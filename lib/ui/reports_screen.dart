@@ -146,7 +146,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               const SectionTitle('Что попадёт в выписку'),
               const SizedBox(height: 10),
               Card(
-                color: const Color(0xFF172126),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -175,8 +175,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
                                   '«История производства и списаний» с итоговыми суммами.'
                             : 'Word: заголовок, дата выписки, таблицы остатков, каталога, '
                                   'произведённых изделий, потраченных материалов и итоговая сумма.',
-                        style: const TextStyle(
-                          color: Colors.white60,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                           fontSize: 13,
                         ),
                       ),
@@ -197,10 +197,10 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 label: Text(_busy ? 'Формируем файл…' : 'Создать выписку'),
               ),
               const SizedBox(height: 12),
-              const Text(
+              Text(
                 'Файл сохраняется в системную папку «Загрузки» и сразу открывается окно «Поделиться».',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white54, fontSize: 12),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
               ),
             ],
           ),
@@ -222,7 +222,7 @@ class _InfoRow extends StatelessWidget {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(color: Colors.white70)),
+        Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
       ],
     ),

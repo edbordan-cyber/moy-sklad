@@ -285,7 +285,7 @@ class _CatalogStockPickerDialogState extends State<CatalogStockPickerDialog> {
                         entry.isMaterial
                             ? Icons.inventory_2_outlined
                             : Icons.directions_car_outlined,
-                        color: Colors.white38,
+                        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38),
                         size: 24,
                       ),
                     )

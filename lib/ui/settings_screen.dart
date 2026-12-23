@@ -97,7 +97,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Icon(
                   ok ? Icons.check_circle : Icons.warning_amber_rounded,
                   size: 16,
-                  color: ok ? Colors.greenAccent : Colors.orangeAccent,
+                  color: ok ? Theme.of(context).colorScheme.success : Theme.of(context).colorScheme.warning,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -107,8 +107,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   style: TextStyle(
                     fontSize: 11,
                     color: ok
-                        ? Colors.greenAccent
-                        : Colors.orangeAccent,
+                        ? Theme.of(context).colorScheme.success
+                        : Theme.of(context).colorScheme.warning,
                   ),
                 ),
               ],
@@ -151,7 +151,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               decoration: BoxDecoration(
                 color: Color(argb),
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white30, width: 1),
+                border: Border.all(color: Theme.of(context).colorScheme.outlineVariant, width: 1),
               ),
             ),
           );
@@ -191,7 +191,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           Row(
             children: [
               Expanded(child: Text(label, style: const TextStyle(fontSize: 13))),
-              Text(display, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+              Text(display, style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
             ],
           ),
           Slider(
@@ -258,7 +258,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 8),
               Text(
                 result.savedPath,
-                style: const TextStyle(fontSize: 12, color: Colors.white70),
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
               const Text(
@@ -1512,14 +1512,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                     ],
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
                       child: Text(
                         'Все эффекты реализованы на нативных виджетах Flutter '
                         '(BackdropFilter, BoxDecoration, LinearGradient) без '
                         'сторонних движков. Строгий режим полностью отключает '
                         'размытие, тени и анимации.',
-                        style: TextStyle(color: Colors.white54, fontSize: 12),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                       ),
                     ),
                   ],
@@ -1624,8 +1624,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           settings.soundFile == null
                               ? 'Файл не выбран — будет использовано системное уведомление'
                               : 'Файл: ${settings.soundFile}',
-                          style: const TextStyle(
-                            color: Colors.white60,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                             fontSize: 13,
                           ),
                         ),
@@ -1706,12 +1706,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               }
                             },
                     ),
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
                       child: Text(
                         'Используйте бэкап перед обновлением APK: данные, фотографии и настройки сохранятся.\n'
                         'Кнопка выше импортирует ТОЛЬКО материалы (гофры, отводы, трубу, фланцы) — изделия, каталог и история не затрагиваются.',
-                        style: TextStyle(color: Colors.white54, fontSize: 12),
+                        style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                       ),
                     ),
                   ],
@@ -1737,9 +1737,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     store.lowStockMaterials.map((m) => m.name).toList(),
                     settings,
                   ),
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.warning_amber_rounded,
-                    color: Colors.redAccent,
+                    color: Theme.of(context).colorScheme.danger,
                   ),
                   label: const Text('Показать все критические остатки'),
                 ),
@@ -1780,7 +1780,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               shape: tileShapeBorder(shape, 18),
               color: selected
                   ? scheme.primary.withValues(alpha: 0.22)
-                  : Colors.white.withValues(alpha: 0.06),
+                  : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.06),
               shadows: selected && store.settings.fxShadow
                   ? Glass.depth(
                       enabled: true,
@@ -1798,7 +1798,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ? Icons.circle_outlined
                     : Icons.hexagon_outlined,
                 size: 20,
-                color: selected ? scheme.primary : Colors.white70,
+                color: selected ? scheme.primary : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ),
@@ -1808,7 +1808,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: TextStyle(
               fontSize: 11,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? scheme.primary : Colors.white70,
+              color: selected ? scheme.primary : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
           ),
         ],
@@ -1855,7 +1855,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               color: selected
                   ? scheme.primary.withValues(alpha: 0.22)
-                  : Colors.white.withValues(alpha: 0.06),
+                  : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.06),
               shadows: selected && store.settings.fxShadow
                   ? Glass.depth(
                       enabled: true,
@@ -1869,7 +1869,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Icon(
                 icons[index],
                 size: 18,
-                color: selected ? scheme.primary : Colors.white70,
+                color: selected ? scheme.primary : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ),
@@ -1879,7 +1879,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: TextStyle(
               fontSize: 10,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? scheme.primary : Colors.white70,
+              color: selected ? scheme.primary : Theme.of(context).colorScheme.onSurfaceVariant,
             ),
             textAlign: TextAlign.center,
             maxLines: 2,
@@ -1934,7 +1934,7 @@ class _ColorPickerDialogState extends State<_ColorPickerDialog> {
           const Align(alignment: Alignment.centerLeft, child: Text('Прозрачность', style: TextStyle(fontSize:12))),
           Slider(min:0,max:1,value:a, onChanged:(val)=>setState(()=>a=val)),
           const SizedBox(height: 6),
-          Row(children:[Container(width:40,height:40, decoration: BoxDecoration(color:_color, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white24))), const SizedBox(width:10), Text('#${_color.value.toRadixString(16).padLeft(8,'0').toUpperCase()}', style: const TextStyle(fontFamily:'monospace'))]),
+          Row(children:[Container(width:40,height:40, decoration: BoxDecoration(color:_color, borderRadius: BorderRadius.circular(8), border: Border.all(color: Theme.of(context).colorScheme.outlineVariant))), const SizedBox(width:10), Text('#${_color.value.toRadixString(16).padLeft(8,'0').toUpperCase()}', style: const TextStyle(fontFamily:'monospace'))]),
         ])),
       ),
       actions:[

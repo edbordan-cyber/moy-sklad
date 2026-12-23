@@ -300,61 +300,61 @@ class CatalogScreenState extends State<CatalogScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.edit_outlined,
-                color: Colors.lightBlueAccent,
+                color: Theme.of(context).colorScheme.info,
               ),
               title: const Text('Редактировать'),
               onTap: () => Navigator.pop(dialogContext, 'edit'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.create_new_folder_outlined,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Добавить подпапку'),
               onTap: () => Navigator.pop(dialogContext, 'addSub'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.add_circle_outline,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Добавить изделие'),
               onTap: () => Navigator.pop(dialogContext, 'addProduct'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.arrow_upward,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Выше'),
               onTap: () => Navigator.pop(dialogContext, 'up'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.arrow_downward,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Ниже'),
               onTap: () => Navigator.pop(dialogContext, 'down'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.drive_file_move_outlined,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Переместить'),
               onTap: () => Navigator.pop(dialogContext, 'move'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.delete_outline_rounded,
-                color: Colors.redAccent,
+                color: Theme.of(context).colorScheme.danger,
               ),
-              title: const Text(
+              title: Text(
                 'Удалить',
-                style: TextStyle(color: Colors.redAccent),
+                style: TextStyle(color: Theme.of(context).colorScheme.danger),
               ),
               onTap: () => Navigator.pop(dialogContext, 'delete'),
             ),
@@ -423,37 +423,37 @@ class CatalogScreenState extends State<CatalogScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.open_in_new_rounded,
-                color: Colors.lightBlueAccent,
+                color: Theme.of(context).colorScheme.info,
               ),
               title: const Text('Открыть карточку'),
               onTap: () => Navigator.pop(dialogContext, 'open'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.edit_outlined,
-                color: Colors.lightBlueAccent,
+                color: Theme.of(context).colorScheme.info,
               ),
               title: const Text('Редактировать'),
               onTap: () => Navigator.pop(dialogContext, 'edit'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.drive_file_move_outlined,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Переместить'),
               onTap: () => Navigator.pop(dialogContext, 'move'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.delete_outline_rounded,
-                color: Colors.redAccent,
+                color: Theme.of(context).colorScheme.danger,
               ),
-              title: const Text(
+              title: Text(
                 'Удалить',
-                style: TextStyle(color: Colors.redAccent),
+                style: TextStyle(color: Theme.of(context).colorScheme.danger),
               ),
               onTap: () => Navigator.pop(dialogContext, 'delete'),
             ),
@@ -1649,8 +1649,8 @@ class _ProductCard extends StatelessWidget {
                         icon: Icons.inventory_2,
                         label: fmt(product.stock),
                         color: product.stock > 0
-                            ? Colors.greenAccent
-                            : Colors.redAccent,
+                            ? Theme.of(context).colorScheme.success
+                            : Theme.of(context).colorScheme.danger,
                         isLow: product.stock == 0,
                       ),
                       const SizedBox(width: 8),
@@ -1658,7 +1658,7 @@ class _ProductCard extends StatelessWidget {
                       _StatChip(
                         icon: Icons.attach_money,
                         label: money(product.effectiveRegularPrice),
-                        color: Colors.greenAccent,
+                        color: Theme.of(context).colorScheme.success,
                       ),
                       const SizedBox(width: 8),
                       // Shortages
@@ -1666,7 +1666,7 @@ class _ProductCard extends StatelessWidget {
                         _StatChip(
                           icon: Icons.warning_amber_rounded,
                           label: '$shortages',
-                          color: Colors.amber,
+                          color: Theme.of(context).colorScheme.warning,
                         ),
                     ],
                   ),
@@ -1793,7 +1793,7 @@ class _ProductCompactCard extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
-                    color: Colors.greenAccent,
+                    color: Theme.of(context).colorScheme.success,
                   ),
                 ),
                 const SizedBox(height: 2),
@@ -1804,8 +1804,8 @@ class _ProductCompactCard extends StatelessWidget {
                       product.stock > 0 ? Icons.check_circle : Icons.cancel,
                       size: 12,
                       color: product.stock > 0
-                          ? Colors.greenAccent
-                          : Colors.redAccent,
+                          ? Theme.of(context).colorScheme.success
+                          : Theme.of(context).colorScheme.danger,
                     ),
                     const SizedBox(width: 4),
                     Text(
@@ -1814,8 +1814,8 @@ class _ProductCompactCard extends StatelessWidget {
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: product.stock > 0
-                            ? Colors.greenAccent
-                            : Colors.redAccent,
+                            ? Theme.of(context).colorScheme.success
+                            : Theme.of(context).colorScheme.danger,
                       ),
                     ),
                     if (shortages > 0) ...[
@@ -1823,15 +1823,15 @@ class _ProductCompactCard extends StatelessWidget {
                       Icon(
                         Icons.warning_amber_rounded,
                         size: 12,
-                        color: Colors.amber,
+                        color: Theme.of(context).colorScheme.warning,
                       ),
                       const SizedBox(width: 2),
                       Text(
                         '$shortages',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: Colors.amber,
+                          color: Theme.of(context).colorScheme.warning,
                         ),
                       ),
                     ],
@@ -1893,11 +1893,13 @@ class _SearchHit {
   final List<String> fitment;
   const _SearchHit({required this.product, required this.fitment});
 }
-class _SelectorScreen
+
+/// Экран «Подбор изделия»: каскадный выбор марки, модели и двигателя.
+class _SelectorScreen extends StatefulWidget {
   final AppStore store;
   final VoidCallback onBackToCatalog;
 
-  const _SelectorScreen({Key? key, required this.store, required this.onBackToCatalog});
+  const _SelectorScreen({super.key, required this.store, required this.onBackToCatalog});
 
   @override
   State<_SelectorScreen> createState() => _SelectorScreenState();
@@ -1918,19 +1920,11 @@ class _SelectorScreenState extends State<_SelectorScreen>
   final _productsSectionKey = GlobalKey();
   final _productDetailKey = GlobalKey();
 
-  // Цвета селектора берутся из настроек темы (текст, вторичный текст,
-  // акцент), а не захардкожены: редактор тем применяется и здесь.
+  // Цвета берутся из ColorScheme: настройки пользователя уже учтены в теме.
   ColorScheme get _scheme => Theme.of(context).colorScheme;
-  AppSettings get _settings => widget.store.settings;
-  Color get _selAccent => _settings.accentColor != null
-      ? Color(_settings.accentColor!)
-      : _scheme.primary;
-  Color get _selText => _settings.textColor != null
-      ? Color(_settings.textColor!)
-      : _scheme.onSurface;
-  Color get _selTextSecondary => _settings.textSecondaryColor != null
-      ? Color(_settings.textSecondaryColor!)
-      : _scheme.onSurfaceVariant;
+  Color get _selAccent => _scheme.primary;
+  Color get _selText => _scheme.onSurface;
+  Color get _selTextSecondary => _scheme.onSurfaceVariant;
   Color get _selTextMuted => _selTextSecondary.withValues(alpha: 0.72);
   Color get _selCardBase =>
       _scheme.surfaceContainerHighest.withValues(alpha: 0.3);
@@ -2359,61 +2353,61 @@ class _SelectorScreenState extends State<_SelectorScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.edit_outlined,
-                color: Colors.lightBlueAccent,
+                color: Theme.of(context).colorScheme.info,
               ),
               title: const Text('Редактировать'),
               onTap: () => Navigator.pop(dialogContext, 'edit'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.create_new_folder_outlined,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Добавить подпапку'),
               onTap: () => Navigator.pop(dialogContext, 'add'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.add_circle_outline,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Добавить изделие'),
               onTap: () => Navigator.pop(dialogContext, 'addProduct'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.arrow_upward,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Выше'),
               onTap: () => Navigator.pop(dialogContext, 'up'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.arrow_downward,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Ниже'),
               onTap: () => Navigator.pop(dialogContext, 'down'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.drive_file_move_outlined,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Переместить'),
               onTap: () => Navigator.pop(dialogContext, 'move'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.delete_outline_rounded,
-                color: Colors.redAccent,
+                color: Theme.of(context).colorScheme.danger,
               ),
-              title: const Text(
+              title: Text(
                 'Удалить',
-                style: TextStyle(color: Colors.redAccent),
+                style: TextStyle(color: Theme.of(context).colorScheme.danger),
               ),
               onTap: () => Navigator.pop(dialogContext, 'delete'),
             ),
@@ -2531,37 +2525,37 @@ class _SelectorScreenState extends State<_SelectorScreen>
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.open_in_new_rounded,
-                color: Colors.lightBlueAccent,
+                color: Theme.of(context).colorScheme.info,
               ),
               title: const Text('Открыть карточку'),
               onTap: () => Navigator.pop(dialogContext, 'open'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.edit_outlined,
-                color: Colors.lightBlueAccent,
+                color: Theme.of(context).colorScheme.info,
               ),
               title: const Text('Редактировать'),
               onTap: () => Navigator.pop(dialogContext, 'edit'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.drive_file_move_outlined,
-                color: Colors.greenAccent,
+                color: Theme.of(context).colorScheme.success,
               ),
               title: const Text('Переместить'),
               onTap: () => Navigator.pop(dialogContext, 'move'),
             ),
             ListTile(
-              leading: const Icon(
+              leading: Icon(
                 Icons.delete_outline_rounded,
-                color: Colors.redAccent,
+                color: Theme.of(context).colorScheme.danger,
               ),
-              title: const Text(
+              title: Text(
                 'Удалить',
-                style: TextStyle(color: Colors.redAccent),
+                style: TextStyle(color: Theme.of(context).colorScheme.danger),
               ),
               onTap: () => Navigator.pop(dialogContext, 'delete'),
             ),
@@ -2677,7 +2671,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: SizedBox(width: 44, height: 44, child: ColoredBox(color: Theme.of(context).cardBorder.withValues(alpha: 0.25), child: _categoryImage(cat, fit: BoxFit.cover, iconSize: 24))),
+                  child: SizedBox(width: 44, height: 44, child: ColoredBox(color: _selBorder.withValues(alpha: 0.25), child: _categoryImage(cat, fit: BoxFit.cover, iconSize: 24))),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -2726,7 +2720,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(10),
-                      child: SizedBox(width: 72, height: 72, child: ColoredBox(color: Theme.of(context).cardBorder.withValues(alpha: 0.2), child: _categoryImage(cat, fit: BoxFit.cover, iconSize: 30))),
+                      child: SizedBox(width: 72, height: 72, child: ColoredBox(color: _selBorder.withValues(alpha: 0.2), child: _categoryImage(cat, fit: BoxFit.cover, iconSize: 30))),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -2746,7 +2740,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
-                          color: Theme.of(context).cardBorder.withValues(alpha: 0.15),
+                          color: _selBorder.withValues(alpha: 0.15),
                           child: Center(child: Padding(padding: EdgeInsets.all(compact ? 4 : 6), child: _categoryImage(cat, fit: BoxFit.contain, iconSize: compact ? 26 : 34))),
                         ),
                       ),
@@ -2814,10 +2808,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
           padding: const EdgeInsets.all(14),
           decoration: catalogTileDecoration(
             context,
-            baseColor: Theme.of(context).cardBg,
+            baseColor: _selCardBase,
             borderColor: isSelected
-                ? Theme.of(context).accent
-                : Theme.of(context).cardBorder,
+                ? _selAccent
+                : _selBorder,
             borderWidth: isSelected ? 2 : 1,
             borderRadius: BorderRadius.circular(12),
           ),
@@ -2830,14 +2824,14 @@ class _SelectorScreenState extends State<_SelectorScreen>
                     ? Container(
                         width: 56,
                         height: 56,
-                        color: Theme.of(context).cardBorder.withValues(
+                        color: _selBorder.withValues(
                           alpha: 0.3,
                         ),
                         child: Center(
                           child: Icon(
                             Icons.inventory_2_outlined,
                             size: 24,
-                            color: Theme.of(context).textMuted,
+                            color: _selTextMuted,
                           ),
                         ),
                       )
@@ -2863,8 +2857,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: isSelected
-                            ? Theme.of(context).accent
-                            : Theme.of(context).textPrimary,
+                            ? _selAccent
+                            : _selText,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -2874,7 +2868,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
                         'Артикул: ${product.article}',
                         style: TextStyle(
                           fontSize: 11,
-                          color: Theme.of(context).textMuted,
+                          color: _selTextMuted,
                         ),
                       ),
                     const SizedBox(height: 4),
@@ -2887,8 +2881,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
                           ),
                           decoration: BoxDecoration(
                             color: hasStock
-                                ? Colors.greenAccent.withValues(alpha: 0.15)
-                                : Theme.of(context).error.withValues(alpha: 0.15),
+                                ? Theme.of(context).colorScheme.success.withValues(alpha: 0.15)
+                                : _scheme.error.withValues(alpha: 0.15),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
@@ -2899,8 +2893,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: hasStock
-                                  ? Colors.greenAccent
-                                  : Theme.of(context).error,
+                                  ? Theme.of(context).colorScheme.success
+                                  : _scheme.error,
                             ),
                           ),
                         ),
@@ -2910,7 +2904,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
-                            color: Colors.greenAccent,
+                            color: Theme.of(context).colorScheme.success,
                           ),
                         ),
                       ],
@@ -2924,20 +2918,20 @@ class _SelectorScreenState extends State<_SelectorScreen>
                   width: 28,
                   height: 28,
                   decoration: BoxDecoration(
-                    color: Theme.of(context).accent,
+                    color: _selAccent,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.check,
                     size: 16,
-                    color: Theme.of(context).bgStart,
+                    color: _scheme.surface,
                   ),
                 )
               else
                 Icon(
                   Icons.chevron_right_rounded,
                   size: 22,
-                  color: Theme.of(context).textMuted,
+                  color: _selTextMuted,
                 ),
             ],
           ),
@@ -3035,10 +3029,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
     );
 
     return Scaffold(
-      backgroundColor: Theme.of(context).bgStart,
+      backgroundColor: _scheme.surface,
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Theme.of(context).bgStart, Theme.of(context).bgEnd]),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_scheme.surface, _scheme.surfaceContainerLow]),
         ),
         child: SafeArea(
           bottom: false,
@@ -3046,17 +3040,17 @@ class _SelectorScreenState extends State<_SelectorScreen>
             controller: _scrollController,
             slivers: [
               SliverAppBar(
-                backgroundColor: Theme.of(context).bgStart,
+                backgroundColor: _scheme.surface,
                 elevation: 0,
                 pinned: false,
                 floating: true,
                 snap: true,
                 automaticallyImplyLeading: false,
-                title: const Text('Подбор изделия', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Theme.of(context).textPrimary)),
+                title: Text('Подбор изделия', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _selText)),
                 centerTitle: true,
                 actions: [
                   IconButton(
-                    icon: const Icon(Icons.refresh_rounded, color: Theme.of(context).textPrimary),
+                    icon: Icon(Icons.refresh_rounded, color: _selText),
                     tooltip: 'Сбросить выбор',
                     onPressed: _clearSelection,
                   ),
@@ -3064,7 +3058,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
               ),
               // Сворачиваемая верхняя панель (поиск + кнопки) — скрывается при скролле вниз, появляется при скролле вверх
               SliverAppBar(
-                backgroundColor: Theme.of(context).bgStart,
+                backgroundColor: _scheme.surface,
                 elevation: 0,
                 pinned: false,
                 floating: true,
@@ -3186,10 +3180,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: Theme.of(context).accent.withValues(alpha: 0.15),
+            color: _selAccent.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(icon, size: 20, color: Theme.of(context).accent),
+          child: Icon(icon, size: 20, color: _selAccent),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -3198,17 +3192,17 @@ class _SelectorScreenState extends State<_SelectorScreen>
             children: [
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
-                  color: Theme.of(context).textPrimary,
+                  color: _selText,
                 ),
               ),
               Text(
                 subtitle,
                 style: TextStyle(
                   fontSize: 12,
-                  color: Theme.of(context).textMuted,
+                  color: _selTextMuted,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -3225,14 +3219,14 @@ class _SelectorScreenState extends State<_SelectorScreen>
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardBg,
+        color: _selCardBase,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Theme.of(context).cardBorder, width: 1.5),
+        border: Border.all(color: _selBorder, width: 1.5),
       ),
       child: Center(
         child: Text(
           message,
-          style: TextStyle(fontSize: 14, color: Theme.of(context).textMuted),
+          style: TextStyle(fontSize: 14, color: _selTextMuted),
           textAlign: TextAlign.center,
         ),
       ),
@@ -3244,14 +3238,14 @@ class _SelectorScreenState extends State<_SelectorScreen>
       width: double.infinity,
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardBg,
+        color: _selCardBase,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Theme.of(context).cardBorder, width: 1.5),
+        border: Border.all(color: _selBorder, width: 1.5),
       ),
       child: Center(
         child: Text(
           message,
-          style: TextStyle(fontSize: 14, color: Theme.of(context).warning),
+          style: TextStyle(fontSize: 14, color: _selTextSecondary),
           textAlign: TextAlign.center,
         ),
       ),
@@ -3314,7 +3308,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
                     ? Container(
                         width: 72,
                         height: 72,
-                        color: Theme.of(context).cardBorder.withValues(alpha: 0.3),
+                        color: _selBorder.withValues(alpha: 0.3),
                         child: Icon(Icons.inventory_2_outlined, color: _selTextMuted),
                       )
                     : SizedBox(
@@ -3343,10 +3337,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
                         if (p.article.isNotEmpty)
                           Text('Артикул: ${p.article}', style: TextStyle(fontSize: 12, color: _selTextSecondary)),
                         Text(money(p.effectiveRegularPrice),
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.greenAccent)),
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.success)),
                         Text(hasStock ? 'В наличии: ${fmt(p.stock)}' : 'Нет в наличии',
                             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600,
-                                color: hasStock ? Colors.greenAccent : Theme.of(context).error)),
+                                color: hasStock ? Theme.of(context).colorScheme.success : _scheme.error)),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -3455,9 +3449,9 @@ class _SelectorScreenState extends State<_SelectorScreen>
 
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).cardBg,
+        color: _selCardBase,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Theme.of(context).cardBorder, width: 1.5),
+        border: Border.all(color: _selBorder, width: 1.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3470,22 +3464,22 @@ class _SelectorScreenState extends State<_SelectorScreen>
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: Theme.of(context).accent.withValues(alpha: 0.15),
+                    color: _selAccent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
                     Icons.list_alt_rounded,
                     size: 18,
-                    color: Theme.of(context).accent,
+                    color: _selAccent,
                   ),
                 ),
                 const SizedBox(width: 12),
                 Text(
                   'Изделия (${filtered.length})',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Theme.of(context).textPrimary,
+                    color: _selText,
                   ),
                 ),
               ],
@@ -3503,9 +3497,9 @@ class _SelectorScreenState extends State<_SelectorScreen>
 
     return Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).cardBg,
+        color: _selCardBase,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Theme.of(context).cardBorder, width: 1.5),
+        border: Border.all(color: _selBorder, width: 1.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3516,10 +3510,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.arrow_back_ios_new,
                     size: 20,
-                    color: Theme.of(context).textSecondary,
+                    color: _selTextSecondary,
                   ),
                   onPressed: () => setState(() => _selectedProduct = null),
                   tooltip: 'К списку изделий',
@@ -3527,10 +3521,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
                 Expanded(
                   child: Text(
                     product.name,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: Theme.of(context).textPrimary,
+                      color: _selText,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -3543,7 +3537,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).accent.withValues(alpha: 0.15),
+                      color: _selAccent.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
@@ -3551,7 +3545,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: Theme.of(context).accent,
+                        color: _selAccent,
                       ),
                     ),
                   ),
@@ -3579,7 +3573,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
                   child: _PriceTile(
                     label: 'Розница',
                     value: money(product.effectiveRegularPrice),
-                    color: Colors.greenAccent,
+                    color: Theme.of(context).colorScheme.success,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -3644,8 +3638,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
                 icon: const Icon(Icons.edit_outlined),
                 label: const Text('Редактировать изделие'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: Theme.of(context).accent,
-                  foregroundColor: Theme.of(context).bgStart,
+                  backgroundColor: _selAccent,
+                  foregroundColor: _scheme.surface,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
@@ -3679,10 +3673,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
         width: double.infinity,
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Theme.of(context).cardBorder.withValues(alpha: 0.3),
+          color: _selBorder.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: Theme.of(context).cardBorder.withValues(alpha: 0.5),
+            color: _selBorder.withValues(alpha: 0.5),
           ),
         ),
         child: Column(
@@ -3690,14 +3684,14 @@ class _SelectorScreenState extends State<_SelectorScreen>
           children: [
             Row(
               children: [
-                Icon(icon, size: 16, color: Theme.of(context).accent),
+                Icon(icon, size: 16, color: _selAccent),
                 const SizedBox(width: 6),
                 Text(
                   title,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
-                    color: Theme.of(context).accent,
+                    color: _selAccent,
                   ),
                 ),
               ],
@@ -3707,7 +3701,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
               content,
               style: TextStyle(
                 fontSize: 13,
-                color: Theme.of(context).textSecondary,
+                color: _selTextSecondary,
                 height: 1.5,
               ),
             ),

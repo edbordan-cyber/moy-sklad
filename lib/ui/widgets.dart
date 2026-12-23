@@ -251,10 +251,11 @@ class StoredImage extends StatelessWidget {
     // Ограничиваем верхний предел декодирования, чтобы не съедать память
     // на очень плотных экранах, сохраняя запас чёткости (до 3x).
     final safeDpr = dpr.clamp(1.0, 3.0);
-    return (
-      width == null ? null : (width * safeDpr).round(),
-      height == null ? null : (height * safeDpr).round(),
-    );
+    // Задаётся только одна сторона, иначе декодер искажает пропорции.
+    if (width != null && (height == null || width >= height)) {
+      return ((width * safeDpr).round(), null);
+    }
+    return (null, height == null ? null : (height * safeDpr).round());
   }
 
   @override

@@ -6,6 +6,7 @@ import '../models/product.dart';
 import '../models/product_category.dart';
 import '../services/alert_controller.dart';
 import '../utils.dart';
+import '../theme.dart';
 import 'photo_carousel.dart';
 import 'product_editor_screen.dart';
 import 'product_helpers.dart';
@@ -176,23 +177,23 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 const SizedBox(height: 8),
                 Text(
                   product.description,
-                  style: const TextStyle(color: Colors.white70),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               ],
               const SizedBox(height: 20),
               const SectionTitle('Калькуляция'),
               const SizedBox(height: 10),
               if (product.components.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Text(
                     'Компоненты не добавлены',
-                    style: TextStyle(color: Colors.white60),
+                    style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                 )
               else
                 Card(
-                  color: const Color(0xFF172126),
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   child: Column(
                     children: product.components.map((component) {
                       final material = store.materialById(component.materialId);
@@ -209,7 +210,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                             short
                                 ? Icons.warning_amber_rounded
                                 : Icons.layers_outlined,
-                            color: short ? Colors.redAccent : null,
+                            color: short ? Theme.of(context).colorScheme.danger : null,
                           ),
                         ),
                         title: Text(material?.name ?? component.materialName),
@@ -217,7 +218,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           '${fmt(component.quantity)} ${component.unit} × ${money(price)}'
                           '${short ? '  •  на складе ${fmt(material!.stock)} ${material.unit}' : ''}',
                           style: TextStyle(
-                            color: short ? Colors.redAccent : Colors.white60,
+                            color: short ? Theme.of(context).colorScheme.danger : Theme.of(context).colorScheme.onSurfaceVariant,
                           ),
                         ),
                         trailing: Text(money(component.quantity * price)),
@@ -230,13 +231,13 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF421A1E),
+                    color: Theme.of(context).colorScheme.errorContainer,
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
                     'Нехватка на складе:\n'
                     '${shortages.map((s) => '• ${s.materialName}: нужно ${fmt(s.needed)} ${s.unit}, есть ${fmt(s.available)} ${s.unit}').join('\n')}',
-                    style: const TextStyle(color: Colors.redAccent),
+                    style: TextStyle(color: Theme.of(context).colorScheme.danger),
                   ),
                 ),
               ],
@@ -251,9 +252,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       .toList();
                   final tags = parseTags(product.compatibilityTags);
                   if (compatCats.isEmpty && tags.isEmpty) {
-                    return const Text(
+                    return Text(
                       'Не указано',
-                      style: TextStyle(color: Colors.white60),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                     );
                   }
                   return Wrap(
@@ -290,7 +291,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               const SectionTitle('Финансы'),
               const SizedBox(height: 10),
               Card(
-                color: const Color(0xFF172126),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(
@@ -303,7 +304,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         label: 'Остаток (Изделия)',
                         value:
                             '${fmt(product.stock)} шт • мин. ${fmt(product.minStock)}',
-                        color: product.isLowFinished ? Colors.redAccent : null,
+                        color: product.isLowFinished ? Theme.of(context).colorScheme.danger : null,
                       ),
                       if (product.regularPrice != null || product.salePrice > 0)
                         _MoneyRow(
@@ -319,15 +320,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                       _MoneyRow(
                         label: 'Минимальный запас',
                         value: '${fmt(product.minStock)} шт',
-                        color: product.isLowFinished ? Colors.redAccent : null,
+                        color: product.isLowFinished ? Theme.of(context).colorScheme.danger : null,
                       ),
                       const Divider(),
                       _MoneyRow(
                         label: 'Чистая прибыль',
                         value: money(product.profit),
                         color: product.profit >= 0
-                            ? Colors.greenAccent
-                            : Colors.redAccent,
+                            ? Theme.of(context).colorScheme.success
+                            : Theme.of(context).colorScheme.danger,
                         bold: true,
                       ),
                     ],
@@ -407,11 +408,11 @@ class _MoneyRow extends StatelessWidget {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(color: Colors.white70)),
+        Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         Text(
           value,
           style: TextStyle(
-            color: color ?? Colors.white,
+            color: color ?? Theme.of(context).colorScheme.onSurface,
             fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
             fontSize: bold ? 18 : 15,
           ),

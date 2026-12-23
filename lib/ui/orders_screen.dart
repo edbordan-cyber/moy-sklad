@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../data/app_store.dart';
 import '../models/order_item.dart';
 import '../utils.dart';
+import '../theme.dart';
 import 'widgets.dart';
 
 /// Раздел «Готово к отгрузке» (Ready for shipment).
@@ -26,10 +27,10 @@ class OrdersScreen extends StatelessWidget {
     await store.deleteOrderItem(item.id);
   }
 
-  Color _payColor(String status) => switch (status) {
-    kPayPaid => Colors.greenAccent,
-    kPayPartial => Colors.amberAccent,
-    _ => Colors.redAccent,
+  Color _payColor(BuildContext context, String status) => switch (status) {
+    kPayPaid => Theme.of(context).colorScheme.success,
+    kPayPartial => Theme.of(context).colorScheme.warning,
+    _ => Theme.of(context).colorScheme.danger,
   };
 
   String _payLabel(String status) => switch (status) {
@@ -44,9 +45,9 @@ class OrdersScreen extends StatelessWidget {
     _ => Icons.pending,
   };
 
-  Color _availColor(String status) => switch (status) {
-    kAvailInStock => Colors.greenAccent,
-    kAvailInProduction => Colors.lightBlueAccent,
+  Color _availColor(BuildContext context, String status) => switch (status) {
+    kAvailInStock => Theme.of(context).colorScheme.success,
+    kAvailInProduction => Theme.of(context).colorScheme.info,
     _ => Colors.grey,
   };
 
@@ -132,17 +133,17 @@ class OrdersScreen extends StatelessWidget {
                       ),
                       Text(
                         '$source • ${dateTimeStr(item.createdAt)}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Colors.white60,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
                       if (item.note.isNotEmpty)
                         Text(
                           item.note,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
-                            color: Colors.white54,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
                             fontStyle: FontStyle.italic,
                           ),
                           maxLines: 2,
@@ -168,22 +169,22 @@ class OrdersScreen extends StatelessWidget {
                 _statusChip(
                   icon: _payIcon(item.payStatus),
                   label: _payLabel(item.payStatus),
-                  color: _payColor(item.payStatus),
+                  color: _payColor(context, item.payStatus),
                   tooltip: 'Статус оплаты — нажмите, чтобы изменить',
                   onTap: () => store.cycleOrderPayStatus(item.id),
                 ),
                 _statusChip(
                   icon: _availIcon(item.availStatus),
                   label: _availLabel(item.availStatus),
-                  color: _availColor(item.availStatus),
+                  color: _availColor(context, item.availStatus),
                   tooltip: 'Статус наличия — нажмите, чтобы изменить',
                   onTap: () => store.cycleOrderAvailStatus(item.id),
                 ),
                 const Spacer(),
                 IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.delete_outline,
-                    color: Colors.redAccent,
+                    color: Theme.of(context).colorScheme.danger,
                   ),
                   tooltip: 'Удалить',
                   onPressed: () => _delete(context, store, item),
@@ -421,9 +422,9 @@ class _AddOrderItemSheetState extends State<_AddOrderItemSheet> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               'Позиция не списывает материалы со склада.',
-              style: TextStyle(fontSize: 12, color: Colors.white60),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 18),
             Row(
@@ -541,7 +542,7 @@ class _SourcePickerScreen extends StatelessWidget {
                   title: Text(e.name),
                   subtitle: Text(
                     e.subtitle,
-                    style: const TextStyle(fontSize: 12, color: Colors.white60),
+                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                   trailing: const Icon(Icons.arrow_forward_ios, size: 16),
                   onTap: () => Navigator.pop(context, e),

@@ -376,7 +376,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                       contentPadding: EdgeInsets.zero,
                       leading: Icon(
                         selected ? Icons.check_circle : Icons.folder_outlined,
-                        color: selected ? Colors.greenAccent : null,
+                        color: selected ? Theme.of(context).colorScheme.success : null,
                         size: 20,
                       ),
                       title: Text(
@@ -691,11 +691,11 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                     ),
                     const SizedBox(height: 10),
                     if (_draft.components.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
                         child: Text(
                           'Компоненты не добавлены. Нажмите «+», чтобы выбрать материал со склада.',
-                          style: TextStyle(color: Colors.white60),
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                       ),
                     ...List.generate(_draft.components.length, (index) {
@@ -709,7 +709,7 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                           material != null && quantity > material.stock;
                       return Card(
                         color: short
-                            ? const Color(0xFF3A171B)
+                            ? Theme.of(context).colorScheme.errorContainer
                             : AppThemeCard.color(themeKind),
                         margin: const EdgeInsets.only(bottom: 10),
                         child: Padding(
@@ -749,9 +749,9 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                                   IconButton(
                                     onPressed: () => _removeComponent(index),
                                     tooltip: 'Убрать компонент',
-                                    icon: const Icon(
+                                    icon: Icon(
                                       Icons.delete_outline,
-                                      color: Colors.redAccent,
+                                      color: Theme.of(context).colorScheme.danger,
                                     ),
                                   ),
                                 ],
@@ -766,8 +766,8 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                               const SizedBox(height: 8),
                               Text(
                                 'Цена: ${money(price)}  •  Сумма: ${money(quantity * price)}',
-                                style: const TextStyle(
-                                  color: Colors.white70,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   fontSize: 13,
                                 ),
                               ),
@@ -778,8 +778,8 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                                     'Нехватка: нужно ${fmt(quantity)} ${material!.unit}, '
                                     'на складе ${fmt(material.stock)} ${material.unit} '
                                     '(не хватает ${fmt(quantity - material.stock)})',
-                                    style: const TextStyle(
-                                      color: Colors.redAccent,
+                                    style: TextStyle(
+                                      color: Theme.of(context).colorScheme.danger,
                                       fontSize: 13,
                                     ),
                                   ),
@@ -803,11 +803,11 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                     ),
                     const SizedBox(height: 10),
                     if (_draft.workItems.isEmpty)
-                      const Padding(
+                      Padding(
                         padding: EdgeInsets.symmetric(vertical: 12),
                         child: Text(
                           'Работы и выплаты не добавлены. Нажмите «+», чтобы добавить пункт.',
-                          style: TextStyle(color: Colors.white60),
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                       ),
                     ...List.generate(_draft.workItems.length, (index) {
@@ -835,9 +835,9 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                                   IconButton(
                                     onPressed: () => _removeWorkItem(index),
                                     tooltip: 'Убрать пункт',
-                                    icon: const Icon(
+                                    icon: Icon(
                                       Icons.delete_outline,
-                                      color: Colors.redAccent,
+                                      color: Theme.of(context).colorScheme.danger,
                                     ),
                                   ),
                                 ],
@@ -859,8 +859,8 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                               const SizedBox(height: 8),
                               Text(
                                 'Сумма: ${money(work.amount)}',
-                                style: const TextStyle(
-                                  color: Colors.white70,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                                   fontSize: 13,
                                 ),
                               ),
@@ -879,13 +879,13 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF421A1E),
+                          color: Theme.of(context).colorScheme.errorContainer,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           'Внимание! Нехватка материалов:\n'
                           '${shortages.map((s) => '• ${s.materialName}: нужно ${fmt(s.needed)} ${s.unit}, есть ${fmt(s.available)} ${s.unit}').join('\n')}',
-                          style: const TextStyle(color: Colors.redAccent),
+                          style: TextStyle(color: Theme.of(context).colorScheme.danger),
                         ),
                       ),
                     ],
@@ -918,8 +918,8 @@ class _ProductEditorScreenState extends State<ProductEditorScreen> {
                               label: 'Чистая прибыль',
                               value: money(profit),
                               valueColor: profit >= 0
-                                  ? Colors.greenAccent
-                                  : Colors.redAccent,
+                                  ? Theme.of(context).colorScheme.success
+                                  : Theme.of(context).colorScheme.danger,
                             ),
                           ],
                         ),
@@ -961,11 +961,11 @@ class _CalcRow extends StatelessWidget {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(label, style: const TextStyle(color: Colors.white70)),
+        Text(label, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
         Text(
           value,
           style: TextStyle(
-            color: valueColor ?? Colors.white,
+            color: valueColor ?? Theme.of(context).colorScheme.onSurface,
             fontWeight: FontWeight.w700,
             fontSize: 16,
           ),

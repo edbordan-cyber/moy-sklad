@@ -243,16 +243,16 @@ class _ProductCategoryFormSheetState extends State<ProductCategoryFormSheet> {
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _removePhoto,
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.close_rounded,
-                          color: Colors.redAccent,
+                          color: Theme.of(context).colorScheme.danger,
                           size: 18,
                         ),
                         label: const Text('Сбросить иконку'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.redAccent,
+                          foregroundColor: Theme.of(context).colorScheme.danger,
                           side: BorderSide(
-                            color: Colors.redAccent.withValues(alpha: 0.6),
+                            color: Theme.of(context).colorScheme.danger.withValues(alpha: 0.6),
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -525,7 +525,7 @@ class _ProductCategoryEditorSheetState
               ),
               subtitle: Text(
                 'Изделий в поддереве: $count',
-                style: const TextStyle(fontSize: 11, color: Colors.white60),
+                style: TextStyle(fontSize: 11, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -549,9 +549,9 @@ class _ProductCategoryEditorSheetState
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(
+                    icon: Icon(
                       Icons.delete_outline,
-                      color: Colors.redAccent,
+                      color: Theme.of(context).colorScheme.danger,
                       size: 18,
                     ),
                     tooltip: 'Удалить',
@@ -585,17 +585,17 @@ class _ProductCategoryEditorSheetState
               'Папки каталога',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
-            const Text(
+            Text(
               'Марка → Модель → Год/поколение → варианты изделий',
-              style: TextStyle(fontSize: 12, color: Colors.white60),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
             const SizedBox(height: 18),
             if (widget.store.productCategories.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Text(
                   'Папок пока нет. Добавьте первую (например, марку автомобиля).',
-                  style: TextStyle(color: Colors.white60),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               )
             else

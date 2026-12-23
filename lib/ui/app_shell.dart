@@ -148,11 +148,9 @@ class _BottomNavBar extends StatelessWidget {
         AppThemeKind.values[settings.themeIndex % AppThemeKind.values.length];
     final isLight = Theme.of(context).brightness == Brightness.light;
     final scheme = Theme.of(context).colorScheme;
-    final hasCustomGradient = settings.gradientStartColor != null ||
-        settings.gradientEndColor != null;
-    // В светлом режиме без пользовательского градиента панель остаётся
+    // В светлом режиме панель всегда остаётся
     // чистой и светлой (в тон экрану «Склад»), без тёмных полос снизу.
-    final boxDecoration = isLight && !hasCustomGradient
+    final boxDecoration = isLight
         ? BoxDecoration(
             color: scheme.surface.withValues(alpha: 0.92),
             border: Border(

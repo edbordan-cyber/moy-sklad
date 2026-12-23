@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../data/app_store.dart';
 import '../models/material_category.dart';
 import '../utils.dart';
+import '../theme.dart';
 import 'widgets.dart';
 
 /// Форма создания / редактирования категории материалов.
@@ -158,11 +159,11 @@ class _MaterialCategoryEditorSheetState
             ),
             const SizedBox(height: 18),
             if (cats.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 16),
                 child: Text(
                   'Категорий пока нет. Добавьте первую.',
-                  style: TextStyle(color: Colors.white60),
+                  style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
               )
             else
@@ -172,7 +173,7 @@ class _MaterialCategoryEditorSheetState
                   title: Text(cat.name),
                   subtitle: Text(
                     '${widget.store.materials.where((m) => m.categoryId == cat.id).length} материалов',
-                    style: const TextStyle(fontSize: 12, color: Colors.white60),
+                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                   ),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -183,9 +184,9 @@ class _MaterialCategoryEditorSheetState
                         onPressed: () => _openForm(category: cat),
                       ),
                       IconButton(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.delete_outline,
-                          color: Colors.redAccent,
+                          color: Theme.of(context).colorScheme.danger,
                           size: 20,
                         ),
                         tooltip: 'Удалить',

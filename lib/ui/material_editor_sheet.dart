@@ -140,7 +140,7 @@ class _MaterialEditorSheetState extends State<MaterialEditorSheet> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1A2429),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(18),
         border: Border.all(color: accent.withValues(alpha: 0.3)),
       ),
@@ -240,11 +240,11 @@ class _MaterialEditorSheetState extends State<MaterialEditorSheet> {
         .where((p) => p.components.any((c) => c.materialId == materialId))
         .toList();
     if (usedIn.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.symmetric(vertical: 8),
         child: Text(
           'Материал пока не используется ни в одном готовом изделии.',
-          style: TextStyle(color: Colors.white60, fontSize: 13),
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
         ),
       );
     }

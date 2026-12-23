@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../data/app_store.dart';
 import '../models/production_record.dart';
 import '../utils.dart';
+import '../theme.dart';
 import 'widgets.dart';
 
 /// Палитра бейджей категорий истории (по хэшу названия изделия).
@@ -239,8 +240,8 @@ class _HistoryScreenState extends State<HistoryScreen> {
                     text: 'Прибыль',
                     value: money(totalProfit),
                     color: totalProfit >= 0
-                        ? Colors.greenAccent
-                        : Colors.redAccent,
+                        ? Theme.of(context).colorScheme.success
+                        : Theme.of(context).colorScheme.danger,
                   ),
                 ],
               ),
@@ -371,7 +372,7 @@ class _RecordTile extends StatelessWidget {
             ),
             IconButton(
               icon: const Icon(Icons.delete_outline, size: 20),
-              color: Colors.redAccent,
+              color: Theme.of(context).colorScheme.danger,
               tooltip: 'Удалить запись',
               onPressed: onDelete,
             ),
@@ -388,11 +389,11 @@ class _RecordTile extends StatelessWidget {
         ),
         children: [
           if (record.items.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(16),
               child: Text(
                 'Материалы не списаны',
-                style: TextStyle(color: Colors.white60),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             )
           else
