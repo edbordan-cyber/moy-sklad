@@ -840,6 +840,11 @@ class CatalogScreenState extends State<CatalogScreen> {
       );
     }
 
+    // Если нет папок (категорий), но есть изделия — сразу показываем изделия
+    if (allCategories.isEmpty && !allProducts.isEmpty) {
+      return _productsOnlyView(context, allProducts, scheme, isRoot: true);
+    }
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 100),
       children: [
@@ -3831,6 +3836,76 @@ class _SelectorScreenState extends State<_SelectorScreen>
     );
   }
 }
+
+
+// Вспомогательный виджет: показываем изделия без папок
+Widget _productsOnlyView(BuildContext context, List<Product> products, ColorScheme scheme, {bool isRoot = false}) {
+  final store = context.read<AppStore>();
+  final isCompact = store.settings.catalogCompactView;
+  return Column(
+    children: isRoot && !products.isEmpty ? [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => _addFolderHere(store),
+                icon: const Icon(Icons.create_new_folder_outlined),
+                label: const Text('Добавить папку'),
+                style: catalogActionButtonStyle(context),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _addProductInFolder,
+                icon: const Icon(Icons.add_circle_outline),
+                label: const Text('Добавить изделие'),
+                style: catalogActionButtonStyle(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ] : [],
+    children: [
+      if (products.isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+          child: Text(
+            'ИЗДЕЛИЯ',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: scheme.onSurface.withValues(alpha: 0.5),
+            ),
+          ),
+        ),
+        ...products.map(
+          (p) => isCompact
+              ? _ProductCompactCard(
+                  product: p,
+                  shortages: findShortages(p, store).length,
+                  onTap: () => _openDetail(p),
+                  onEdit: () => _openEditor(store, p),
+                  onLongPress: () => _showProductCardMenu(store, p),
+                )
+              : _ProductCard(
+                  product: p,
+                  shortages: findShortages(p, store).length,
+                  onTap: () => _openDetail(p),
+                  onEdit: () => _openEditor(store, p),
+                  onLongPress: () => _showProductCardMenu(store, p),
+                ),
+        ),
+      ] else ...[
+        const SizedBox(height: 16),
+      ],
+    ],
+  );
+}
+
 
 class _PriceTile extends StatelessWidget {
   final String label;

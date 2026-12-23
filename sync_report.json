@@ -1,0 +1,115 @@
+{
+  "website_makes": [
+    "Audi",
+    "BMW",
+    "Dodge Challenger",
+    "EGR",
+    "Geely",
+    "Hyundai",
+    "Kia",
+    "Lexus",
+    "MINI",
+    "Mercedes",
+    "Peugeot",
+    "Porsche",
+    "Renault",
+    "Seat",
+    "Skoda",
+    "Tank",
+    "Volkswagen"
+  ],
+  "local_makes": [
+    "Audi",
+    "BMW",
+    "Dodge Challenger",
+    "EGR",
+    "Geely",
+    "Hyundai",
+    "Kia",
+    "Lexus",
+    "MINI",
+    "Mercedes",
+    "Peugeot",
+    "Porsche",
+    "Renault",
+    "Seat",
+    "Skoda",
+    "Tank",
+    "Volkswagen"
+  ],
+  "missing_in_db": [],
+  "extra_in_db": [],
+  "website_product_count": 458,
+  "local_product_count": 412,
+  "product_difference": 46,
+  "brands_detail": [
+    {
+      "name": "Volkswagen",
+      "model_count": 21
+    },
+    {
+      "name": "Audi",
+      "model_count": 16
+    },
+    {
+      "name": "Skoda",
+      "model_count": 11
+    },
+    {
+      "name": "Seat",
+      "model_count": 5
+    },
+    {
+      "name": "Porsche",
+      "model_count": 6
+    },
+    {
+      "name": "BMW",
+      "model_count": 35
+    },
+    {
+      "name": "MINI",
+      "model_count": 1
+    },
+    {
+      "name": "Mercedes",
+      "model_count": 18
+    },
+    {
+      "name": "Renault",
+      "model_count": 1
+    },
+    {
+      "name": "Peugeot",
+      "model_count": 1
+    },
+    {
+      "name": "Hyundai",
+      "model_count": 3
+    },
+    {
+      "name": "Kia",
+      "model_count": 4
+    },
+    {
+      "name": "Tank",
+      "model_count": 1
+    },
+    {
+      "name": "Geely",
+      "model_count": 3
+    },
+    {
+      "name": "Lexus",
+      "model_count": 1
+    },
+    {
+      "name": "Dodge Challenger",
+      "model_count": 0
+    },
+    {
+      "name": "EGR",
+      "model_count": 0
+    }
+  ]
+}

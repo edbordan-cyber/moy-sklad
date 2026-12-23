@@ -149,7 +149,7 @@ class AppSettings {
     this.gradientMidColor,
     this.backgroundGradientKind = 0,
     this.backgroundGradientColorCount = 2,
-    this.catalogViewMode = 0,
+    this.catalogViewMode = 2,
     this.catalogFilter = 0,
     this.catalogSort = 0,
     this.catalogCompactView = false,
