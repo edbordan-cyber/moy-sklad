@@ -51,6 +51,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   String? _engineFilterId;
 
   bool _fabVisible = true;
+  bool _headerVisible = true;
 
   @override
   void dispose() {
@@ -260,12 +261,35 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
 
   bool _onScrollNotification(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
+
+    // В самом верху всегда показываем панели.
+    if (notification.metrics.pixels <= 0) {
+      if (!_headerVisible || !_fabVisible) {
+        setState(() {
+          _headerVisible = true;
+          _fabVisible = true;
+        });
+      }
+      return false;
+    }
+
     if (notification is ScrollUpdateNotification) {
       final delta = notification.scrollDelta ?? 0;
-      if (delta > 2 && _fabVisible) {
-        setState(() => _fabVisible = false);
-      } else if (delta < -2 && !_fabVisible) {
-        setState(() => _fabVisible = true);
+      // Порог, чтобы исключить дрожание на границе скролла.
+      if (delta > 4) {
+        if (_fabVisible || _headerVisible) {
+          setState(() {
+            _fabVisible = false;
+            _headerVisible = false;
+          });
+        }
+      } else if (delta < -4) {
+        if (!_fabVisible || !_headerVisible) {
+          setState(() {
+            _fabVisible = true;
+            _headerVisible = true;
+          });
+        }
       }
     }
     return false;
@@ -319,6 +343,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
               .where((m) => m.minThreshold > 0 && m.stock < m.minThreshold)
               .toList();
 
+          final headerHeight = _headerExtent();
           return SafeArea(
             top: true,
             bottom: false,
@@ -326,19 +351,28 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
               onNotification: _onScrollNotification,
               child: CustomScrollView(
                 slivers: [
-                  // Вся верхняя панель сворачивается целиком при скролле вниз
-                  // и плавно возвращается при скролле вверх (floating + snap).
-                  SliverAppBar(
-                    primary: false,
-                    floating: true,
-                    snap: true,
-                    pinned: false,
-                    elevation: 0,
-                    scrolledUnderElevation: 0,
-                    automaticallyImplyLeading: false,
-                    toolbarHeight: 0,
-                    expandedHeight: _headerExtent(),
-                    flexibleSpace: _buildCollapsibleHeader(store),
+                  // Верхняя панель (заголовок, вкладки, поиск, фильтры/каскад)
+                  // сворачивается/возвращается плавно и синхронно со списком:
+                  // список всегда начинается строго ниже панели и никогда не
+                  // заезжает под неё (без overlay/Stack). AnimatedSize плавно
+                  // сдвигает контент, не накладывая панели поверх карточек.
+                  SliverToBoxAdapter(
+                    child: ClipRect(
+                      child: AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeInOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: _headerVisible
+                            ? SizedBox(
+                                height: headerHeight,
+                                child: Material(
+                                  color: Theme.of(context).scaffoldBackgroundColor,
+                                  child: _buildCollapsibleHeader(store),
+                                ),
+                              )
+                            : const SizedBox(width: double.infinity, height: 0),
+                      ),
+                    ),
                   ),
                   if (_tabIndex == 0)
                     ..._buildFinishedSlivers(store)
@@ -412,10 +446,13 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
 
   /// Вся верхняя панель «Склад»: заголовок, переключатель вкладок,
   /// поиск, фильтры и каскад/категории — скрывается и возвращается целиком.
+  /// Высота фиксирована и совпадает с [_headerExtent], чтобы список карточек
+  /// всегда начинался строго ниже панели (без наложения/перекрытия).
   Widget _buildCollapsibleHeader(AppStore store) {
     final scheme = Theme.of(context).colorScheme;
     return Column(
-      mainAxisSize: MainAxisSize.min,
+      mainAxisSize: MainAxisSize.max,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(
           height: 56,
