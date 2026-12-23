@@ -6,22 +6,64 @@ import 'package:speech_to_text/speech_to_text.dart';
 import '../data/app_store.dart';
 import '../models/calendar_event.dart';
 import '../services/notification_service.dart';
+import '../theme.dart';
 import '../utils.dart';
 import 'widgets.dart';
 
-/// Тёмно-изумрудная палитра календаря (в стиле экрана «Подбор изделия»).
-class _Colors {
-  static const bgStart = Color(0xFF061412);
-  static const bgEnd = Color(0xFF0B221E);
-  static const cardBg = Color(0xFF112824);
-  static const cardBorder = Color(0xFF1E423C);
-  static const accent = Color(0xFF1DE9B6);
-  static const textPrimary = Color(0xFFFFFFFF);
-  static const textSecondary = Color(0xFFB0D9CE);
-  static const textMuted = Color(0xFF6A8A82);
-  static const weekend = Color(0xFFFF6B6B);
-  static const warning = Color(0xFFF59E0B);
-  static const error = Color(0xFFEF4444);
+/// Палитра календаря, производная от активной темы приложения:
+/// в светлой теме — чистый светлый фон и тёмный читаемый текст,
+/// в тёмной — гармоничный тёмный фон и светлый текст.
+class _CalColors {
+  final Color bgStart;
+  final Color bgEnd;
+  final Color cardBg;
+  final Color cardBorder;
+  final Color accent;
+  final Color onAccent;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color textMuted;
+  final Color weekend;
+  final Color warning;
+  final Color error;
+
+  const _CalColors({
+    required this.bgStart,
+    required this.bgEnd,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.accent,
+    required this.onAccent,
+    required this.textPrimary,
+    required this.textSecondary,
+    required this.textMuted,
+    required this.weekend,
+    required this.warning,
+    required this.error,
+  });
+
+  factory _CalColors.of(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isLight = theme.brightness == Brightness.light;
+    final accent = isLight ? const Color(0xFF0B7A66) : scheme.primary;
+    return _CalColors(
+      bgStart: scheme.surface,
+      bgEnd: isLight ? scheme.surface : scheme.surfaceContainerLow,
+      cardBg: isLight
+          ? scheme.surfaceContainerLowest
+          : scheme.surfaceContainerLow,
+      cardBorder: scheme.outline.withValues(alpha: isLight ? 0.18 : 0.22),
+      accent: accent,
+      onAccent: AppTheme.onColor(accent),
+      textPrimary: scheme.onSurface,
+      textSecondary: scheme.onSurface.withValues(alpha: 0.74),
+      textMuted: scheme.onSurface.withValues(alpha: 0.54),
+      weekend: isLight ? const Color(0xFFC2410C) : const Color(0xFFFF6B6B),
+      warning: isLight ? const Color(0xFFB45309) : const Color(0xFFF59E0B),
+      error: scheme.error,
+    );
+  }
 }
 
 const _months = [
@@ -114,7 +156,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final saved = await showModalBottomSheet<CalendarEvent>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: _Colors.cardBg,
+      backgroundColor: _CalColors.of(context).cardBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -145,15 +187,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget build(BuildContext context) {
     return Consumer<AppStore>(
       builder: (context, store, _) {
+        final _palette = _CalColors.of(context);
         final eventsByDay = _daysWithEvents(store);
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
         return Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [_Colors.bgStart, _Colors.bgEnd],
+              colors: [_palette.bgStart, _palette.bgEnd],
             ),
           ),
           child: SafeArea(
@@ -168,13 +211,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 12, 12, 4),
                     child: Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'Календарь',
                             style: TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.w800,
-                              color: _Colors.textPrimary,
+                              color: _palette.textPrimary,
                             ),
                           ),
                         ),
@@ -183,11 +226,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           icon: const Icon(Icons.today_outlined, size: 18),
                           label: const Text('Сегодня'),
                           style: TextButton.styleFrom(
-                            foregroundColor: _Colors.accent,
+                            foregroundColor: _palette.accent,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                               side: BorderSide(
-                                color: _Colors.accent.withValues(alpha: 0.4),
+                                color: _palette.accent.withValues(alpha: 0.4),
                               ),
                             ),
                           ),
@@ -203,24 +246,24 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         IconButton(
                           tooltip: 'Предыдущий месяц',
                           icon: const Icon(Icons.chevron_left, size: 26),
-                          color: _Colors.textSecondary,
+                          color: _palette.textSecondary,
                           onPressed: () => _changeMonth(-1),
                         ),
                         Expanded(
                           child: Text(
                             '${_months[_month.month - 1]} ${_month.year}',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w700,
-                              color: _Colors.textPrimary,
+                              color: _palette.textPrimary,
                             ),
                           ),
                         ),
                         IconButton(
                           tooltip: 'Следующий месяц',
                           icon: const Icon(Icons.chevron_right, size: 26),
-                          color: _Colors.textSecondary,
+                          color: _palette.textSecondary,
                           onPressed: () => _changeMonth(1),
                         ),
                       ],
@@ -240,8 +283,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: i >= 5
-                                      ? _Colors.weekend
-                                      : _Colors.textMuted,
+                                      ? _palette.weekend
+                                      : _palette.textMuted,
                                 ),
                               ),
                             ),
@@ -301,6 +344,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     bool isToday,
     bool hasEvents,
   ) {
+    final _palette = _CalColors.of(context);
     return Expanded(
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -322,10 +366,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
           height: 54,
           margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
           decoration: BoxDecoration(
-            color: isSelected ? _Colors.accent : Colors.transparent,
+            color: isSelected ? _palette.accent : Colors.transparent,
             borderRadius: BorderRadius.circular(14),
             border: isToday && !isSelected
-                ? Border.all(color: _Colors.accent.withValues(alpha: 0.65))
+                ? Border.all(color: _palette.accent.withValues(alpha: 0.65))
                 : null,
           ),
           child: Column(
@@ -338,12 +382,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   fontWeight:
                       isSelected || isToday ? FontWeight.w800 : FontWeight.w500,
                   color: isSelected
-                      ? _Colors.bgStart
+                      ? _palette.bgStart
                       : (!inMonth
-                          ? _Colors.textMuted
+                          ? _palette.textMuted
                           : (day.weekday >= 6
-                              ? _Colors.weekend
-                              : _Colors.textPrimary)),
+                              ? _palette.weekend
+                              : _palette.textPrimary)),
                 ),
               ),
               const SizedBox(height: 3),
@@ -353,7 +397,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   height: 5,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: isSelected ? _Colors.bgStart : _Colors.accent,
+                    color: isSelected ? _palette.bgStart : _palette.accent,
                   ),
                 )
               else
@@ -366,6 +410,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   Widget _buildSelectedDaySection(AppStore store, DateTime today) {
+    final _palette = _CalColors.of(context);
     final events = _eventsForDay(_selectedDay, store);
     final weekday = _weekdaysFull[_selectedDay.weekday - 1];
     final countText = events.isEmpty
@@ -379,9 +424,9 @@ class _CalendarScreenState extends State<CalendarScreen> {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _Colors.cardBg,
+        color: _palette.cardBg,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: _Colors.cardBorder),
+        border: Border.all(color: _palette.cardBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -394,18 +439,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   children: [
                     Text(
                       dateLabel,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w800,
-                        color: _Colors.textPrimary,
+                        color: _palette.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '$weekday • $countText',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: _Colors.textSecondary,
+                        color: _palette.textSecondary,
                       ),
                     ),
                   ],
@@ -416,25 +461,25 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 child: Container(
                   width: 46,
                   height: 46,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: _Colors.accent,
+                    color: _palette.accent,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.add,
                     size: 26,
-                    color: _Colors.bgStart,
+                    color: _palette.bgStart,
                   ),
                 ),
               ),
             ],
           ),
           if (events.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(0, 14, 0, 4),
               child: Text(
                 'Нажмите «+» или удерживайте день в календаре, чтобы добавить заметку.',
-                style: TextStyle(fontSize: 13, color: _Colors.textMuted),
+                style: TextStyle(fontSize: 13, color: _palette.textMuted),
               ),
             )
           else ...[
@@ -447,13 +492,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
   }
 
   Widget _buildEventCard(AppStore store, CalendarEvent event) {
+    final _palette = _CalColors.of(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
       decoration: BoxDecoration(
-        color: _Colors.bgStart.withValues(alpha: 0.65),
+        color: _palette.bgStart.withValues(alpha: 0.65),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _Colors.cardBorder),
+        border: Border.all(color: _palette.cardBorder),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -463,18 +509,18 @@ class _CalendarScreenState extends State<CalendarScreen> {
             children: [
               Text(
                 event.timeKey,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.w800,
-                  color: _Colors.accent,
+                  color: _palette.accent,
                 ),
               ),
               if (event.remindEnabled) ...[
                 const SizedBox(height: 3),
-                const Icon(
+                Icon(
                   Icons.notifications_active_outlined,
                   size: 14,
-                  color: _Colors.warning,
+                  color: _palette.warning,
                 ),
               ],
             ],
@@ -485,7 +531,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               event.text,
               style: TextStyle(
                 fontSize: 14,
-                color: event.done ? _Colors.textMuted : _Colors.textPrimary,
+                color: event.done ? _palette.textMuted : _palette.textPrimary,
                 decoration:
                     event.done ? TextDecoration.lineThrough : TextDecoration.none,
               ),
@@ -496,7 +542,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
             tooltip: event.done ? 'Отметить невыполненным' : 'Выполнено',
             icon: Icon(
               event.done ? Icons.check_circle : Icons.radio_button_unchecked,
-              color: event.done ? _Colors.accent : _Colors.textMuted,
+              color: event.done ? _palette.accent : _palette.textMuted,
               size: 22,
             ),
             onPressed: () =>
@@ -506,14 +552,14 @@ class _CalendarScreenState extends State<CalendarScreen> {
             visualDensity: VisualDensity.compact,
             tooltip: 'Редактировать',
             icon: const Icon(Icons.edit_outlined, size: 19),
-            color: _Colors.textSecondary,
+            color: _palette.textSecondary,
             onPressed: () => _openEditor(store, event: event),
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
             tooltip: 'Удалить',
             icon: const Icon(Icons.delete_outline, size: 19),
-            color: _Colors.error,
+            color: _palette.error,
             onPressed: () => _confirmDelete(store, event),
           ),
         ],
@@ -693,6 +739,7 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final _palette = _CalColors.of(context);
     final bottom = MediaQuery.viewInsetsOf(context).bottom;
     return Padding(
       padding: EdgeInsets.only(bottom: bottom),
@@ -708,16 +755,16 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
                   Expanded(
                     child: Text(
                       widget.event == null ? 'Новая запись' : 'Редактировать запись',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 20,
                         fontWeight: FontWeight.w800,
-                        color: _Colors.textPrimary,
+                        color: _palette.textPrimary,
                       ),
                     ),
                   ),
                   IconButton(
                     icon: const Icon(Icons.close),
-                    color: _Colors.textSecondary,
+                    color: _palette.textSecondary,
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -752,19 +799,19 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
                       controller: _text,
                       maxLines: 4,
                       minLines: 3,
-                      style: const TextStyle(color: _Colors.textPrimary),
+                      style: TextStyle(color: _palette.textPrimary),
                       decoration: InputDecoration(
                         hintText: 'Текст заметки…',
-                        hintStyle: const TextStyle(color: _Colors.textMuted),
+                        hintStyle: TextStyle(color: _palette.textMuted),
                         filled: true,
-                        fillColor: _Colors.bgStart,
+                        fillColor: _palette.bgStart,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(color: _Colors.cardBorder),
+                          borderSide: BorderSide(color: _palette.cardBorder),
                         ),
                         enabledBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
-                          borderSide: const BorderSide(color: _Colors.cardBorder),
+                          borderSide: BorderSide(color: _palette.cardBorder),
                         ),
                       ),
                     ),
@@ -779,10 +826,10 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: _isListening
-                            ? _Colors.error
-                            : _Colors.accent.withValues(alpha: 0.16),
+                            ? _palette.error
+                            : _palette.accent.withValues(alpha: 0.16),
                         border: Border.all(
-                          color: _isListening ? _Colors.error : _Colors.accent,
+                          color: _isListening ? _palette.error : _palette.accent,
                           width: 2,
                         ),
                       ),
@@ -790,8 +837,8 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
                         _isListening ? Icons.mic : Icons.mic_none_rounded,
                         size: 28,
                         color: _isListening
-                            ? _Colors.textPrimary
-                            : _Colors.accent,
+                            ? _palette.textPrimary
+                            : _palette.accent,
                       ),
                     ),
                   ),
@@ -802,20 +849,20 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
                   padding: const EdgeInsets.only(top: 8),
                   child: Row(
                     children: [
-                      const SizedBox(
+                      SizedBox(
                         width: 14,
                         height: 14,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: _Colors.error,
+                          color: _palette.error,
                         ),
                       ),
                       const SizedBox(width: 8),
-                      const Text(
+                      Text(
                         'Слушаю… говорите по-русски',
                         style: TextStyle(
                           fontSize: 13,
-                          color: _Colors.warning,
+                          color: _palette.warning,
                         ),
                       ),
                       const Spacer(),
@@ -829,30 +876,30 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
               const SizedBox(height: 16),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text(
+                title: Text(
                   'Напомнить',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: _Colors.textPrimary,
+                    color: _palette.textPrimary,
                   ),
                 ),
-                subtitle: const Text(
+                subtitle: Text(
                   'Точное уведомление даже при закрытом приложении',
-                  style: TextStyle(fontSize: 12, color: _Colors.textMuted),
+                  style: TextStyle(fontSize: 12, color: _palette.textMuted),
                 ),
                 value: _remindEnabled,
-                activeColor: _Colors.accent,
+                activeColor: _palette.accent,
                 onChanged: (v) => setState(() => _remindEnabled = v),
               ),
               if (_remindEnabled) ...[
                 const SizedBox(height: 8),
-                const Text(
+                Text(
                   'Когда напомнить',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
-                    color: _Colors.textSecondary,
+                    color: _palette.textSecondary,
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -866,15 +913,15 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
                         selected: _remindOffset == minutes,
                         onSelected: (_) =>
                             setState(() => _remindOffset = minutes),
-                        selectedColor: _Colors.accent,
+                        selectedColor: _palette.accent,
                         labelStyle: TextStyle(
                           color: _remindOffset == minutes
-                              ? _Colors.bgStart
-                              : _Colors.textSecondary,
+                              ? _palette.bgStart
+                              : _palette.textSecondary,
                           fontWeight: FontWeight.w600,
                         ),
-                        backgroundColor: _Colors.bgStart,
-                        side: const BorderSide(color: _Colors.cardBorder),
+                        backgroundColor: _palette.bgStart,
+                        side: BorderSide(color: _palette.cardBorder),
                       ),
                   ],
                 ),
@@ -889,8 +936,8 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
                         icon: const Icon(Icons.close, size: 18),
                         label: const Text('Отмена'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: _Colors.textSecondary,
-                          side: const BorderSide(color: _Colors.cardBorder),
+                          foregroundColor: _palette.textSecondary,
+                          side: BorderSide(color: _palette.cardBorder),
                           padding: const EdgeInsets.symmetric(vertical: 14),
                         ),
                       ),
@@ -903,8 +950,8 @@ class _EventEditorSheetState extends State<_EventEditorSheet> {
                       icon: const Icon(Icons.check, size: 20),
                       label: const Text('Сохранить'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: _Colors.accent,
-                        foregroundColor: _Colors.bgStart,
+                        backgroundColor: _palette.accent,
+                        foregroundColor: _palette.bgStart,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                         textStyle: const TextStyle(
                           fontSize: 15,
@@ -936,28 +983,29 @@ class _PickerTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final _palette = _CalColors.of(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         decoration: BoxDecoration(
-          color: _Colors.bgStart,
+          color: _palette.bgStart,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: _Colors.cardBorder),
+          border: Border.all(color: _palette.cardBorder),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: _Colors.accent),
+            Icon(icon, size: 20, color: _palette.accent),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 label,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: _Colors.textPrimary,
+                  color: _palette.textPrimary,
                 ),
               ),
             ),

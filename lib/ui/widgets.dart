@@ -70,7 +70,11 @@ class EmptyState extends StatelessWidget {
             Text(
               subtitle!,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white60),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurface.withValues(
+                  alpha: 0.65,
+                ),
+              ),
             ),
           ],
           if (actionLabel != null && onAction != null) ...[
@@ -169,13 +173,28 @@ Future<bool> confirmAction(
   return result ?? false;
 }
 
+/// Кэш существования внутренних файлов: избавляет от повторных async-проверок
+/// при прокрутке списка (каждая карточка больше не обращается к диску заново).
+final _StoredImageCache _storedImageCache = _StoredImageCache();
+
+class _StoredImageCache {
+  final Map<String, Future<File?>> files = {};
+  final Map<String, Future<bool>> assets = {};
+}
+
 /// Картинка из внутренней папки приложения (не из галереи).
 /// Сначала ищет файл во внутреннем хранилище, если нет — пробует загрузить из assets/images/.
+/// Декодирование выполняется асинхронно и кэшируется с учётом плотности экрана:
+/// превью остаётся резким, но не загружает в память полный мегапиксельный оригинал.
 class StoredImage extends StatelessWidget {
   final String fileName;
   final BoxFit fit;
   final Widget? placeholder;
   final String folder;
+
+  /// Максимальная сторона декодированного превью в логических пикселях.
+  /// Null — декодировать по фактическому размеру виджета × devicePixelRatio.
+  final double? maxLogicalSize;
 
   const StoredImage({
     super.key,
@@ -183,42 +202,92 @@ class StoredImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.placeholder,
     this.folder = PhotoService.photosDirName,
+    this.maxLogicalSize,
   });
 
-  Future<File?> _tryInternalFile() async {
-    try {
-      final file = await PhotoService.instance.fileIn(folder, fileName);
-      if (await file.exists()) return file;
-    } catch (_) {}
-    return null;
+  Future<File?> _tryInternalFile() {
+    final key = '$folder/$fileName';
+    final cached = _storedImageCache.files[key];
+    if (cached != null) return cached;
+    // Кэшируем только найденные файлы: если фото добавлено в течение сессии,
+    // повторная проверка обязательно его найдёт.
+    return () async {
+      try {
+        final file = await PhotoService.instance.fileIn(folder, fileName);
+        if (await file.exists()) {
+          _storedImageCache.files[key] = Future<File?>.value(file);
+          return file;
+        }
+      } catch (_) {}
+      return null;
+    }();
   }
 
-  Future<bool> _assetExists(String assetPath) async {
-    try {
-      await rootBundle.load(assetPath);
-      return true;
-    } catch (_) {
-      return false;
+  Future<bool> _assetExists(String assetPath) =>
+      _storedImageCache.assets.putIfAbsent(
+        assetPath,
+        () async {
+          try {
+            await rootBundle.load(assetPath);
+            return true;
+          } catch (_) {
+            return false;
+          }
+        },
+      );
+
+  (int?, int?) _cacheSize(BoxConstraints constraints, double dpr) {
+    double? width;
+    double? height;
+    final limit = maxLogicalSize;
+    if (constraints.maxWidth.isFinite && constraints.maxWidth > 0) {
+      width = constraints.maxWidth;
+      if (limit != null && width > limit) width = limit;
     }
+    if (constraints.maxHeight.isFinite && constraints.maxHeight > 0) {
+      height = constraints.maxHeight;
+      if (limit != null && height > limit) height = limit;
+    }
+    // Ограничиваем верхний предел декодирования, чтобы не съедать память
+    // на очень плотных экранах, сохраняя запас чёткости (до 3x).
+    final safeDpr = dpr.clamp(1.0, 3.0);
+    return (
+      width == null ? null : (width * safeDpr).round(),
+      height == null ? null : (height * safeDpr).round(),
+    );
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<File?>(
-    future: _tryInternalFile(),
-    builder: (context, snapshot) {
-      if (snapshot.hasData && snapshot.data != null) {
-        return Image.file(
-          snapshot.data!,
-          fit: fit,
-          errorBuilder: (_, __, ___) => _buildAssetFallback(),
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final (cacheWidth, cacheHeight) = _cacheSize(constraints, dpr);
+        return FutureBuilder<File?>(
+          future: _tryInternalFile(),
+          builder: (context, snapshot) {
+            if (snapshot.hasData && snapshot.data != null) {
+              return Image.file(
+                snapshot.data!,
+                fit: fit,
+                cacheWidth: cacheWidth,
+                cacheHeight: cacheHeight,
+                filterQuality: FilterQuality.high,
+                errorBuilder: (_, __, ___) =>
+                    _buildAssetFallback(context, constraints),
+              );
+            }
+            return _buildAssetFallback(context, constraints);
+          },
         );
-      }
-      return _buildAssetFallback();
-    },
-  );
+      },
+    );
+  }
 
-  Widget _buildAssetFallback() {
+  Widget _buildAssetFallback(BuildContext context, BoxConstraints constraints) {
     final assetPath = 'assets/images/$fileName';
+    final (cacheWidth, cacheHeight) =
+        _cacheSize(constraints, MediaQuery.devicePixelRatioOf(context));
     return FutureBuilder<bool>(
       future: _assetExists(assetPath),
       builder: (context, assetSnapshot) {
@@ -226,11 +295,17 @@ class StoredImage extends StatelessWidget {
           return Image.asset(
             assetPath,
             fit: fit,
+            cacheWidth: cacheWidth,
+            cacheHeight: cacheHeight,
+            filterQuality: FilterQuality.high,
             errorBuilder: (_, __, ___) =>
                 placeholder ?? const Icon(Icons.broken_image),
           );
         }
-        return placeholder ?? Container(color: const Color(0xFF263238));
+        return placeholder ??
+            Container(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            );
       },
     );
   }

@@ -1040,6 +1040,7 @@ class AppDatabase {
       themeIndex: (values['theme_index'] == null)
           ? 0
           : int.tryParse(values['theme_index']!) ?? 0,
+      themeMode: int.tryParse(values['theme_mode'] ?? '') ?? 2,
       accentColor: values['accent_color'] == null
           ? null
           : int.tryParse(values['accent_color']!),
@@ -1130,6 +1131,10 @@ class AppDatabase {
     await db.insert('app_settings', {
       'key': 'theme_index',
       'value': settings.themeIndex.toString(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('app_settings', {
+      'key': 'theme_mode',
+      'value': settings.themeMode.toString(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     if (settings.accentColor == null) {
       await db.delete(

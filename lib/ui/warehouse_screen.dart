@@ -19,6 +19,19 @@ import 'product_detail_screen.dart';
 import 'product_editor_screen.dart';
 import 'widgets.dart';
 
+/// Тематические цвета склада: не зависят от захардкоженных светлых/тёмных палитр.
+Color _whSecondaryText(BuildContext context) =>
+    Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.62);
+Color _whMutedIcon(BuildContext context) =>
+    Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.42);
+Color _whError(BuildContext context) => Theme.of(context).colorScheme.error;
+Color _whPlus(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.light
+        ? const Color(0xFF15803D)
+        : Colors.greenAccent;
+Color _whLowCard(BuildContext context) =>
+    Theme.of(context).colorScheme.errorContainer;
+
 /// Улучшенный экран склада материалов с фильтрами, сортировкой, компактным режимом и группировкой.
 class WarehouseScreen extends StatefulWidget {
   const WarehouseScreen({super.key});
@@ -50,13 +63,23 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   String? _modelFilterId;
   String? _engineFilterId;
 
-  bool _fabVisible = true;
-  bool _headerVisible = true;
+  /// Сворачивание шапки и FAB управляется отдельным ValueNotifier:
+  /// прокрутка не вызывает setState всего экрана и не перестраивает список.
+  final ValueNotifier<bool> _headerVisible = ValueNotifier<bool>(true);
+
+  // Кэш отфильтрованных списков, чтобы не пересчитывать на каждый build/скролл.
+  List<MaterialItem>? _cachedMaterials;
+  List<Product>? _cachedFinished;
+  List<MaterialItem>? _cachedMaterialsSource;
+  List<Product>? _cachedFinishedSource;
+  String _materialsCacheKey = '';
+  String _finishedCacheKey = '';
 
   @override
   void dispose() {
     _search.dispose();
     _finishedSearch.dispose();
+    _headerVisible.dispose();
     super.dispose();
   }
 
@@ -211,7 +234,17 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     await store.deleteProduct(product);
   }
 
+  /// Кэшированный результат фильтрации/сортировки материалов.
+  /// Пересчитывается только при смене данных в AppStore или фильтров.
   List<MaterialItem> _getFilteredAndSortedItems(AppStore store) {
+    final key = '${_search.text}|$_selectedCategoryId|'
+        '${_currentFilter.index}|${_currentSort.index}';
+    if (_cachedMaterials != null &&
+        _cachedMaterialsSource != null &&
+        identical(_cachedMaterialsSource, store.materials) &&
+        key == _materialsCacheKey) {
+      return _cachedMaterials!;
+    }
     var items = store.materials.where((m) {
       final query = _search.text.trim().toLowerCase();
       if (query.isNotEmpty && !m.name.toLowerCase().contains(query))
@@ -251,6 +284,9 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
         break;
     }
 
+    _cachedMaterials = items;
+    _cachedMaterialsSource = store.materials;
+    _materialsCacheKey = key;
     return items;
   }
 
@@ -264,32 +300,17 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
 
     // В самом верху всегда показываем панели.
     if (notification.metrics.pixels <= 0) {
-      if (!_headerVisible || !_fabVisible) {
-        setState(() {
-          _headerVisible = true;
-          _fabVisible = true;
-        });
-      }
+      if (!_headerVisible.value) _headerVisible.value = true;
       return false;
     }
 
     if (notification is ScrollUpdateNotification) {
       final delta = notification.scrollDelta ?? 0;
       // Порог, чтобы исключить дрожание на границе скролла.
-      if (delta > 4) {
-        if (_fabVisible || _headerVisible) {
-          setState(() {
-            _fabVisible = false;
-            _headerVisible = false;
-          });
-        }
-      } else if (delta < -4) {
-        if (!_fabVisible || !_headerVisible) {
-          setState(() {
-            _fabVisible = true;
-            _headerVisible = true;
-          });
-        }
+      if (delta > 4 && _headerVisible.value) {
+        _headerVisible.value = false;
+      } else if (delta < -4 && !_headerVisible.value) {
+        _headerVisible.value = true;
       }
     }
     return false;
@@ -297,32 +318,36 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      floatingActionButton: AnimatedSlide(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        offset: _fabVisible ? Offset.zero : const Offset(0, 2.2),
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 180),
-          opacity: _fabVisible ? 1 : 0,
-          child: FloatingActionButton.extended(
-            onPressed: () {
-              final store = context.read<AppStore>();
-              if (_tabIndex == 0) {
-                Navigator.push<bool>(
-                  context,
-                  MaterialPageRoute<bool>(
-                    builder: (_) => const ProductEditorScreen(),
-                  ),
-                ).then((saved) {
-                  if (saved == true && mounted) store.reload();
-                });
-              } else {
-                _openEditor(store, null);
-              }
-            },
-            icon: const Icon(Icons.add),
-            label: Text(_tabIndex == 0 ? 'Добавить изделие' : 'Добавить материал'),
+      floatingActionButton: ValueListenableBuilder<bool>(
+        valueListenable: _headerVisible,
+        builder: (context, fabVisible, _) => AnimatedSlide(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          offset: fabVisible ? Offset.zero : const Offset(0, 2.2),
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 180),
+            opacity: fabVisible ? 1 : 0,
+            child: FloatingActionButton.extended(
+              onPressed: () {
+                final store = context.read<AppStore>();
+                if (_tabIndex == 0) {
+                  Navigator.push<bool>(
+                    context,
+                    MaterialPageRoute<bool>(
+                      builder: (_) => const ProductEditorScreen(),
+                    ),
+                  ).then((saved) {
+                    if (saved == true && mounted) store.reload();
+                  });
+                } else {
+                  _openEditor(store, null);
+                }
+              },
+              icon: const Icon(Icons.add),
+              label: Text(_tabIndex == 0 ? 'Добавить изделие' : 'Добавить материал'),
+            ),
           ),
         ),
       ),
@@ -354,23 +379,27 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                   // Верхняя панель (заголовок, вкладки, поиск, фильтры/каскад)
                   // сворачивается/возвращается плавно и синхронно со списком:
                   // список всегда начинается строго ниже панели и никогда не
-                  // заезжает под неё (без overlay/Stack). AnimatedSize плавно
-                  // сдвигает контент, не накладывая панели поверх карточек.
-                  SliverToBoxAdapter(
-                    child: ClipRect(
-                      child: AnimatedSize(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeInOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: _headerVisible
-                            ? SizedBox(
-                                height: headerHeight,
-                                child: Material(
-                                  color: Theme.of(context).scaffoldBackgroundColor,
-                                  child: _buildCollapsibleHeader(store),
-                                ),
-                              )
-                            : const SizedBox(width: double.infinity, height: 0),
+                  // заезжает под неё (без overlay/Stack). Изолированный
+                  // ValueListenableBuilder перерисовывает только шапку, не
+                  // затрагивая карточки списка при каждом изменении скролла.
+                  ValueListenableBuilder<bool>(
+                    valueListenable: _headerVisible,
+                    builder: (context, headerVisible, _) => SliverToBoxAdapter(
+                      child: ClipRect(
+                        child: AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeInOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: headerVisible
+                              ? SizedBox(
+                                  height: headerHeight,
+                                  child: Material(
+                                    color: Theme.of(context).scaffoldBackgroundColor,
+                                    child: _buildCollapsibleHeader(store),
+                                  ),
+                                )
+                              : const SizedBox(width: double.infinity, height: 0),
+                        ),
                       ),
                     ),
                   ),
@@ -384,20 +413,20 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF421A1E),
+                              color: scheme.errorContainer,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(
-                                color: Colors.redAccent.withValues(alpha: 0.5),
+                                color: scheme.error.withValues(alpha: 0.5),
                               ),
                             ),
                             child: Row(
                               children: [
-                                const Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
+                                Icon(Icons.warning_amber_rounded, color: scheme.error),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
                                     'Критических позиций: ${criticalMaterials.length}',
-                                    style: const TextStyle(color: Colors.white),
+                                    style: TextStyle(color: scheme.onErrorContainer),
                                   ),
                                 ),
                                 TextButton(
@@ -684,28 +713,28 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   }
 
   Widget _buildMaterialItem(AppStore store, MaterialItem item) {
-    if (_compactMode) {
-      return _MaterialCompactCard(
-        item: item,
-        onPlus: () => _adjust(store, item, 1),
-        onMinus: () => _adjust(store, item, -1),
-        onEdit: () => _openEditor(store, item),
-        onDelete: () => _delete(store, item),
-        onLongPress: () => _showMaterialCardMenu(store, item, _getFilteredAndSortedItems(store)),
-      );
-    } else {
-      return _MaterialCard(
-        item: item,
-        categoryName: item.categoryId == null
-            ? null
-            : store.materialCategoryById(item.categoryId!)?.name,
-        onPlus: () => _adjust(store, item, 1),
-        onMinus: () => _adjust(store, item, -1),
-        onEdit: () => _openEditor(store, item),
-        onDelete: () => _delete(store, item),
-        onLongPress: () => _showMaterialCardMenu(store, item, _getFilteredAndSortedItems(store)),
-      );
-    }
+    final visible = _getFilteredAndSortedItems(store);
+    final card = _compactMode
+        ? _MaterialCompactCard(
+            item: item,
+            onPlus: () => _adjust(store, item, 1),
+            onMinus: () => _adjust(store, item, -1),
+            onEdit: () => _openEditor(store, item),
+            onDelete: () => _delete(store, item),
+            onLongPress: () => _showMaterialCardMenu(store, item, visible),
+          )
+        : _MaterialCard(
+            item: item,
+            categoryName: item.categoryId == null
+                ? null
+                : store.materialCategoryById(item.categoryId!)?.name,
+            onPlus: () => _adjust(store, item, 1),
+            onMinus: () => _adjust(store, item, -1),
+            onEdit: () => _openEditor(store, item),
+            onDelete: () => _delete(store, item),
+            onLongPress: () => _showMaterialCardMenu(store, item, visible),
+          );
+    return RepaintBoundary(child: card);
   }
 
   /// Переключатель вкладок склада: Изделия / Склад материалов.
@@ -717,7 +746,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
         child: GestureDetector(
           onTap: () => setState(() {
             _tabIndex = index;
-            _fabVisible = true;
+            _headerVisible.value = true;
           }),
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 4),
@@ -786,7 +815,18 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
         p.compatibleCategoryIds.any(ids.contains);
   }
 
+  /// Кэшированный результат фильтрации/сортировки изделий.
+  /// Пересчитывается только при смене данных в AppStore или фильтров.
   List<Product> _getFilteredAndSortedFinishedItems(AppStore store) {
+    final key = '${_finishedSearch.text}|$_finishedFilter.index|'
+        '${_finishedSort.index}|$_brandFilterId|$_modelFilterId|'
+        '$_engineFilterId';
+    if (_cachedFinished != null &&
+        _cachedFinishedSource != null &&
+        identical(_cachedFinishedSource, store.products) &&
+        key == _finishedCacheKey) {
+      return _cachedFinished!;
+    }
     var items = store.products.where((p) {
       final query = _finishedSearch.text.trim().toLowerCase().replaceAll('#', '');
       if (query.isNotEmpty) {
@@ -837,6 +877,9 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
         break;
     }
 
+    _cachedFinished = items;
+    _cachedFinishedSource = store.products;
+    _finishedCacheKey = key;
     return items;
   }
 
@@ -990,6 +1033,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   List<Widget> _buildFinishedSlivers(AppStore store) {
     final items = _getFilteredAndSortedFinishedItems(store);
     final criticalCount = _getCriticalFinishedCount(store);
+    final scheme = Theme.of(context).colorScheme;
     return [
       if (criticalCount > 0)
         SliverToBoxAdapter(
@@ -998,18 +1042,18 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: const Color(0xFF421A1E),
+                color: scheme.errorContainer,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
+                border: Border.all(color: scheme.error.withValues(alpha: 0.5)),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
+                  Icon(Icons.warning_amber_rounded, color: scheme.error),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       'Изделий ниже порога: $criticalCount',
-                      style: const TextStyle(color: Colors.white),
+                      style: TextStyle(color: scheme.onErrorContainer),
                     ),
                   ),
                   TextButton(
@@ -1117,27 +1161,27 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   }
 
   Widget _buildFinishedItem(AppStore store, Product product) {
-    if (_finishedCompactMode) {
-      return _FinishedCompactCard(
-        product: product,
-        onPlus: () => _adjustFinished(store, product, 1),
-        onMinus: () => _adjustFinished(store, product, -1),
-        onLongPress: () => _showFinishedCardMenu(store, product, _getFilteredAndSortedFinishedItems(store)),
-      );
-    } else {
-      return _FinishedCard(
-        product: product,
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => ProductDetailScreen(productId: product.id),
-          ),
-        ),
-        onPlus: () => _adjustFinished(store, product, 1),
-        onMinus: () => _adjustFinished(store, product, -1),
-        onLongPress: () => _showFinishedCardMenu(store, product, _getFilteredAndSortedFinishedItems(store)),
-      );
-    }
+    final visible = _getFilteredAndSortedFinishedItems(store);
+    final card = _finishedCompactMode
+        ? _FinishedCompactCard(
+            product: product,
+            onPlus: () => _adjustFinished(store, product, 1),
+            onMinus: () => _adjustFinished(store, product, -1),
+            onLongPress: () => _showFinishedCardMenu(store, product, visible),
+          )
+        : _FinishedCard(
+            product: product,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ProductDetailScreen(productId: product.id),
+              ),
+            ),
+            onPlus: () => _adjustFinished(store, product, 1),
+            onMinus: () => _adjustFinished(store, product, -1),
+            onLongPress: () => _showFinishedCardMenu(store, product, visible),
+          );
+    return RepaintBoundary(child: card);
   }
 
   bool _isQueryEmpty(AppStore store) {
@@ -1226,12 +1270,12 @@ class _MaterialCompactCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Card(
-      color: low ? const Color(0xFF3A171B) : null,
+      color: low ? _whLowCard(context) : null,
       margin: const EdgeInsets.symmetric(vertical: 4),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: low ? Colors.redAccent : Colors.transparent,
+          color: low ? scheme.error : Colors.transparent,
           width: 1.5,
         ),
       ),
@@ -1265,7 +1309,7 @@ class _MaterialCompactCard extends StatelessWidget {
                   ),
                   child: Icon(
                     low ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
-                    color: low ? Colors.redAccent : scheme.primary,
+                    color: low ? scheme.error : scheme.primary,
                     size: 22,
                   ),
                 ),
@@ -1279,7 +1323,7 @@ class _MaterialCompactCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: low ? Colors.redAccent : scheme.onSurface,
+                        color: low ? scheme.error : scheme.onSurface,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1287,7 +1331,7 @@ class _MaterialCompactCard extends StatelessWidget {
                     if (item.categoryId != null)
                       Text(
                         'Категория: ${item.categoryId}',
-                        style: const TextStyle(fontSize: 10, color: Colors.white54),
+                        style: TextStyle(fontSize: 10, color: _whSecondaryText(context)),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1301,7 +1345,7 @@ class _MaterialCompactCard extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.remove_rounded, size: 20),
                     tooltip: 'Списать',
-                    color: Colors.redAccent,
+                    color: scheme.error,
                     onPressed: onMinus,
                     padding: const EdgeInsets.all(8),
                     constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
@@ -1309,14 +1353,14 @@ class _MaterialCompactCard extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.add_rounded, size: 20),
                     tooltip: 'Пополнить',
-                    color: Colors.greenAccent,
+                    color: _whPlus(context),
                     onPressed: onPlus,
                     padding: const EdgeInsets.all(8),
                     constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                   ),
                   PopupMenuButton<String>(
                     tooltip: 'Действия',
-                    icon: const Icon(Icons.more_vert, color: Colors.white54),
+                    icon: Icon(Icons.more_vert, color: _whMutedIcon(context)),
                     onSelected: (value) {
                       switch (value) {
                         case 'edit':
@@ -1338,13 +1382,13 @@ class _MaterialCompactCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'delete',
                         child: Row(
                           children: [
-                            Icon(Icons.delete_outline, size: 20, color: Colors.redAccent),
-                            SizedBox(width: 8),
-                            Text('Удалить', style: TextStyle(color: Colors.redAccent)),
+                            Icon(Icons.delete_outline, size: 20, color: scheme.error),
+                            const SizedBox(width: 8),
+                            Text('Удалить', style: TextStyle(color: scheme.error)),
                           ],
                         ),
                       ),
@@ -1379,13 +1423,14 @@ class _FinishedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final low = product.isLowFinished;
+    final scheme = Theme.of(context).colorScheme;
     return Card(
-      color: low ? const Color(0xFF3A171B) : null,
+      color: low ? _whLowCard(context) : null,
       margin: const EdgeInsets.symmetric(vertical: 6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(20),
         side: BorderSide(
-          color: low ? Colors.redAccent : Colors.transparent,
+          color: low ? scheme.error : Colors.transparent,
           width: 1.5,
         ),
       ),
@@ -1417,9 +1462,7 @@ class _FinishedCard extends StatelessWidget {
                       low
                           ? Icons.warning_amber_rounded
                           : Icons.precision_manufacturing_outlined,
-                      color: low
-                          ? Colors.redAccent
-                          : Theme.of(context).colorScheme.primary,
+                      color: low ? scheme.error : scheme.primary,
                     ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -1428,9 +1471,10 @@ class _FinishedCard extends StatelessWidget {
                       children: [
                         Text(
                           product.name,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
+                            color: scheme.onSurface,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1438,15 +1482,15 @@ class _FinishedCard extends StatelessWidget {
                         if (product.article.isNotEmpty)
                           Text(
                             'Арт. ${product.article}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: Colors.white60,
+                              color: _whSecondaryText(context),
                             ),
                           ),
                       ],
                     ),
                   ),
-                  const Icon(Icons.chevron_right, color: Colors.white38),
+                  Icon(Icons.chevron_right, color: _whMutedIcon(context)),
                 ],
               ),
               const SizedBox(height: 8),
@@ -1482,10 +1526,10 @@ class _FinishedCard extends StatelessWidget {
                       icon: const Icon(Icons.remove_rounded, size: 18),
                       label: const Text('Списать'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.redAccent,
-                        iconColor: Colors.redAccent,
-                        side: const BorderSide(
-                          color: Colors.redAccent,
+                        foregroundColor: scheme.error,
+                        iconColor: scheme.error,
+                        side: BorderSide(
+                          color: scheme.error,
                           width: 1,
                         ),
                         minimumSize: const Size(0, 44),
@@ -1511,10 +1555,10 @@ class _FinishedCard extends StatelessWidget {
                       icon: const Icon(Icons.add_rounded, size: 18),
                       label: const Text('Пополнить'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.greenAccent,
-                        iconColor: Colors.greenAccent,
-                        side: const BorderSide(
-                          color: Colors.greenAccent,
+                        foregroundColor: _whPlus(context),
+                        iconColor: _whPlus(context),
+                        side: BorderSide(
+                          color: _whPlus(context),
                           width: 1,
                         ),
                         minimumSize: const Size(0, 44),
@@ -1563,12 +1607,12 @@ class _FinishedCompactCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     return Card(
-      color: low ? const Color(0xFF3A171B) : null,
+      color: low ? _whLowCard(context) : null,
       margin: const EdgeInsets.symmetric(vertical: 4),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
-          color: low ? Colors.redAccent : Colors.transparent,
+          color: low ? scheme.error : Colors.transparent,
           width: 1.5,
         ),
       ),
@@ -1601,7 +1645,7 @@ class _FinishedCompactCard extends StatelessWidget {
                   ),
                   child: Icon(
                     low ? Icons.warning_amber_rounded : Icons.precision_manufacturing_outlined,
-                    color: low ? Colors.redAccent : scheme.primary,
+                    color: low ? scheme.error : scheme.primary,
                     size: 22,
                   ),
                 ),
@@ -1615,7 +1659,7 @@ class _FinishedCompactCard extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
-                        color: low ? Colors.redAccent : scheme.onSurface,
+                        color: low ? scheme.error : scheme.onSurface,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1623,7 +1667,7 @@ class _FinishedCompactCard extends StatelessWidget {
                     if (product.article.isNotEmpty)
                       Text(
                         'Арт. ${product.article}',
-                        style: const TextStyle(fontSize: 10, color: Colors.white54),
+                        style: TextStyle(fontSize: 10, color: _whSecondaryText(context)),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -1637,7 +1681,7 @@ class _FinishedCompactCard extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.remove_rounded, size: 20),
                     tooltip: 'Списать',
-                    color: Colors.redAccent,
+                    color: scheme.error,
                     onPressed: onMinus,
                     padding: const EdgeInsets.all(8),
                     constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
@@ -1645,14 +1689,14 @@ class _FinishedCompactCard extends StatelessWidget {
                   IconButton(
                     icon: const Icon(Icons.add_rounded, size: 20),
                     tooltip: 'Пополнить',
-                    color: Colors.greenAccent,
+                    color: _whPlus(context),
                     onPressed: onPlus,
                     padding: const EdgeInsets.all(8),
                     constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
                   ),
                   PopupMenuButton<String>(
                     tooltip: 'Действия',
-                    icon: const Icon(Icons.more_vert, color: Colors.white54),
+                    icon: Icon(Icons.more_vert, color: _whMutedIcon(context)),
                     onSelected: (value) {
                       // Actions handled by parent
                     },
@@ -1667,13 +1711,13 @@ class _FinishedCompactCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'delete',
                         child: Row(
                           children: [
-                            Icon(Icons.delete_outline, size: 20, color: Colors.redAccent),
-                            SizedBox(width: 8),
-                            Text('Удалить', style: TextStyle(color: Colors.redAccent)),
+                            Icon(Icons.delete_outline, size: 20, color: scheme.error),
+                            const SizedBox(width: 8),
+                            Text('Удалить', style: TextStyle(color: scheme.error)),
                           ],
                         ),
                       ),
@@ -1765,17 +1809,18 @@ class _MaterialPhotoThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = Theme.of(context).colorScheme.primary;
+    final scheme = Theme.of(context).colorScheme;
+    final accent = scheme.primary;
     final hasPhoto = photos.isNotEmpty;
     final thumb = Container(
       width: 52,
       height: 52,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFF1A2429),
+        color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: low ? Colors.redAccent : accent.withValues(alpha: 0.35),
+          color: low ? scheme.error : accent.withValues(alpha: 0.35),
         ),
       ),
       child: hasPhoto
@@ -1824,7 +1869,7 @@ class _MaterialPhotoThumb extends StatelessWidget {
             )
           : Icon(
               low ? Icons.warning_amber_rounded : Icons.inventory_2_outlined,
-              color: low ? Colors.redAccent : accent,
+              color: low ? scheme.error : accent,
               size: 26,
             ),
     );
@@ -1866,23 +1911,17 @@ class _MaterialCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final low = item.isLow;
+    final scheme = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onLongPress: onLongPress,
       child: Card(
-        color: low
-            ? const Color(0xFF3A171B)
-            : AppThemeCard.color(
-                AppThemeKind.values[Theme.of(context).brightness ==
-                        Brightness.light
-                    ? 2
-                    : 0],
-              ),
+        color: low ? _whLowCard(context) : null,
         margin: const EdgeInsets.symmetric(vertical: 6),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(
-            color: low ? Colors.redAccent : Colors.transparent,
+            color: low ? scheme.error : Colors.transparent,
             width: 1.5,
           ),
         ),
@@ -1911,8 +1950,8 @@ class _MaterialCard extends StatelessWidget {
                         if (categoryName != null)
                           Text(
                             'Категория: $categoryName',
-                            style: const TextStyle(
-                              color: Colors.white60,
+                            style: TextStyle(
+                              color: _whSecondaryText(context),
                               fontSize: 11,
                             ),
                             maxLines: 1,
@@ -1959,10 +1998,10 @@ class _MaterialCard extends StatelessWidget {
                       icon: const Icon(Icons.remove_rounded, size: 18),
                       label: const Text('Списать'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.redAccent,
-                        iconColor: Colors.redAccent,
-                        side: const BorderSide(
-                          color: Colors.redAccent,
+                        foregroundColor: scheme.error,
+                        iconColor: scheme.error,
+                        side: BorderSide(
+                          color: scheme.error,
                           width: 1,
                         ),
                         minimumSize: const Size(0, 44),
@@ -1988,10 +2027,10 @@ class _MaterialCard extends StatelessWidget {
                       icon: const Icon(Icons.add_rounded, size: 18),
                       label: const Text('Пополнить'),
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.greenAccent,
-                        iconColor: Colors.greenAccent,
-                        side: const BorderSide(
-                          color: Colors.greenAccent,
+                        foregroundColor: _whPlus(context),
+                        iconColor: _whPlus(context),
+                        side: BorderSide(
+                          color: _whPlus(context),
                           width: 1,
                         ),
                         minimumSize: const Size(0, 44),
@@ -2027,21 +2066,24 @@ class _ChipInfo extends StatelessWidget {
   const _ChipInfo({required this.label, required this.value});
 
   @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      text: '$label: ',
-      style: const TextStyle(color: Colors.white60, fontSize: 13),
-      children: [
-        TextSpan(
-          text: value,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w600,
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Text.rich(
+      TextSpan(
+        text: '$label: ',
+        style: TextStyle(color: _whSecondaryText(context), fontSize: 13),
+        children: [
+          TextSpan(
+            text: value,
+            style: TextStyle(
+              color: scheme.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
 
 class _AdjustDialog extends StatefulWidget {

@@ -513,6 +513,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const ListTile(
+                      leading: Icon(Icons.brightness_6_outlined),
+                      title: Text('Режим темы'),
+                      subtitle: Text('Светлая, тёмная или как в системе'),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: SegmentedButton<int>(
+                        segments: const [
+                          ButtonSegment(value: 0, label: Text('Системная'), icon: Icon(Icons.brightness_auto, size: 16)),
+                          ButtonSegment(value: 1, label: Text('Светлая'), icon: Icon(Icons.light_mode, size: 16)),
+                          ButtonSegment(value: 2, label: Text('Тёмная'), icon: Icon(Icons.dark_mode, size: 16)),
+                        ],
+                        selected: {settings.themeMode.clamp(0, 2)},
+                        onSelectionChanged: (values) async {
+                          if (values.isEmpty) return;
+                          await store.updateSettings(settings.copyWith(themeMode: values.first));
+                        },
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    const ListTile(
                       leading: Icon(Icons.palette_outlined),
                       title: Text('Дизайнерские темы'),
                       subtitle: Text(

@@ -121,8 +121,10 @@ class _NavDestination {
   const _NavDestination(this.label, this.icon, this.selectedIcon);
 }
 
-/// Бирюзовый цвет для активной вкладки «Каталог»
-const _kCatalogTeal = Color(0xFF1DE9B6);
+/// Акцентный цвет для активной вкладки «Каталог» (адаптивный к теме).
+Color _catalogActiveColor(BuildContext context) => Theme.of(context).brightness == Brightness.light
+    ? const Color(0xFF0B8C73)
+    : const Color(0xFF1DE9B6);
 
 /// Горизонтально прокручиваемая нижняя навигационная панель.
 /// Стиль iOS: полупрозрачное «стекло» с размытием фона.
@@ -144,31 +146,47 @@ class _BottomNavBar extends StatelessWidget {
     final settings = context.watch<AppStore>().settings;
     final themeKind =
         AppThemeKind.values[settings.themeIndex % AppThemeKind.values.length];
+    final isLight = Theme.of(context).brightness == Brightness.light;
+    final scheme = Theme.of(context).colorScheme;
+    final hasCustomGradient = settings.gradientStartColor != null ||
+        settings.gradientEndColor != null;
+    // В светлом режиме без пользовательского градиента панель остаётся
+    // чистой и светлой (в тон экрану «Склад»), без тёмных полос снизу.
+    final boxDecoration = isLight && !hasCustomGradient
+        ? BoxDecoration(
+            color: scheme.surface.withValues(alpha: 0.92),
+            border: Border(
+              top: BorderSide(
+                color: scheme.outline.withValues(alpha: 0.2),
+                width: 1,
+              ),
+            ),
+          )
+        : BoxDecoration(
+            gradient: LinearGradient(
+              begin: AppTheme.gradientAlignment(settings.gradientDirection).$1,
+              end: AppTheme.gradientAlignment(settings.gradientDirection).$2,
+              colors: AppTheme.gradient(
+                themeKind,
+                direction: settings.gradientDirection,
+                startColor: settings.gradientStartColor,
+                endColor: settings.gradientEndColor,
+              ).colors.map((c) => c.withValues(alpha: 0.72)).toList(),
+            ),
+            border: Border(
+              top: BorderSide(
+                color: scheme.outline.withValues(alpha: 0.2),
+                width: 1,
+              ),
+            ),
+          );
     return RepaintBoundary(
       child: ClipRect(
         child: BackdropFilter(
           filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: Container(
             height: kBottomNavigationBarHeight + 8,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: AppTheme.gradientAlignment(settings.gradientDirection).$1,
-                end: AppTheme.gradientAlignment(settings.gradientDirection).$2,
-                colors: AppTheme.gradient(
-                  themeKind,
-                  direction: settings.gradientDirection,
-                  startColor: settings.gradientStartColor,
-                  endColor: settings.gradientEndColor,
-                ).colors.map((c) => c.withValues(alpha: 0.72)).toList(),
-              ),
-              border: Border(
-                top: BorderSide(
-                  color: Theme.of(context).colorScheme.outline
-                      .withValues(alpha: 0.2),
-                  width: 1,
-                ),
-              ),
-            ),
+            decoration: boxDecoration,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               physics: const ClampingScrollPhysics(),
@@ -179,7 +197,8 @@ class _BottomNavBar extends StatelessWidget {
                 final isSelected = i == selectedIndex;
                 // Вкладка "Каталог" (index 1) всегда бирюзовый при активном состоянии
                 final isCatalogTab = i == 1;
-                final activeColor = isCatalogTab ? _kCatalogTeal : Theme.of(context).colorScheme.primary;
+                final activeColor =
+                    isCatalogTab ? _catalogActiveColor(context) : scheme.primary;
                 return GestureDetector(
                   onTap: () => onTap(i),
                   child: Container(

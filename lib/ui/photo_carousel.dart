@@ -74,25 +74,28 @@ class _PhotoCarouselState extends State<PhotoCarousel> {
   @override
   Widget build(BuildContext context) {
     if (widget.photos.isEmpty) {
+      final scheme = Theme.of(context).colorScheme;
       return Container(
         height: widget.height,
         decoration: BoxDecoration(
-          color: const Color(0xFF1A2429),
+          color: scheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: const Center(
+        child: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 Icons.add_photo_alternate_outlined,
                 size: 44,
-                color: Colors.white38,
+                color: scheme.onSurface.withValues(alpha: 0.38),
               ),
-              SizedBox(height: 8),
+              const SizedBox(height: 8),
               Text(
                 'Фотографий пока нет',
-                style: TextStyle(color: Colors.white60),
+                style: TextStyle(
+                  color: scheme.onSurface.withValues(alpha: 0.62),
+                ),
               ),
             ],
           ),

@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
 import 'data/app_store.dart';
+import 'models/app_settings.dart';
 import 'services/alert_controller.dart';
 import 'services/material_import_service.dart';
 import 'services/notification_service.dart';
@@ -33,13 +34,18 @@ class MoySkladApp extends StatelessWidget {
       builder: (context, store, _) {
         final settings = store.settings;
         final background = AppTheme.backgroundDecoration(settings);
+        final mode = switch (settings.themeMode) {
+          1 => ThemeMode.light,
+          2 => ThemeMode.dark,
+          _ => ThemeMode.system,
+        };
         return MaterialApp(
           title: 'Мой склад',
           debugShowCheckedModeBanner: false,
           navigatorKey: AlertController.instance.navigatorKey,
-          theme: AppTheme.fromSettings(settings),
-          darkTheme: AppTheme.fromSettings(settings),
-          themeMode: ThemeMode.dark,
+          theme: AppTheme.fromSettings(settings, brightness: Brightness.light),
+          darkTheme: AppTheme.fromSettings(settings, brightness: Brightness.dark),
+          themeMode: mode,
           locale: const Locale('ru'),
           supportedLocales: const [Locale('ru'), Locale('en')],
           localizationsDelegates: const [

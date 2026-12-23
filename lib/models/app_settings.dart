@@ -11,6 +11,17 @@ extension RingtoneKindLabel on RingtoneKind {
 
 
 
+/// Режим темы приложения: 0 — системная, 1 — светлая, 2 — тёмная.
+enum AppThemeModeSetting { system, light, dark }
+
+extension AppThemeModeSettingLabel on AppThemeModeSetting {
+  String get label => switch (this) {
+        AppThemeModeSetting.system => 'Системная',
+        AppThemeModeSetting.light => 'Светлая',
+        AppThemeModeSetting.dark => 'Тёмная',
+      };
+}
+
 /// Настройки оповещений и оформления. Хранятся в той же БД, поэтому попадают в бэкап.
 class AppSettings {
   final RingtoneKind ringtone;
@@ -20,6 +31,9 @@ class AppSettings {
 
   /// Индекс выбранной цветовой темы (0–7, см. AppThemeKind в theme.dart).
   final int themeIndex;
+
+  /// Режим темы: 0 — системная, 1 — светлая, 2 — тёмная.
+  final int themeMode;
 
   /// ARGB акцентного цвета интерфейса (null — цвет активной темы).
   final int? accentColor;
@@ -140,6 +154,7 @@ class AppSettings {
     this.ringtone = RingtoneKind.alarm,
     this.soundFile,
     this.themeIndex = 0,
+    this.themeMode = 2, // по умолчанию тёмная, как раньше
     this.accentColor,
     this.iconStyle = 0,
     this.autoFillCompatibility = true,
@@ -184,6 +199,7 @@ class AppSettings {
     String? soundFile,
     bool clearSoundFile = false,
     int? themeIndex,
+    int? themeMode,
     int? accentColor,
     bool clearAccentColor = false,
     int? iconStyle,
@@ -235,6 +251,7 @@ class AppSettings {
     ringtone: ringtone ?? this.ringtone,
     soundFile: clearSoundFile ? null : (soundFile ?? this.soundFile),
     themeIndex: themeIndex ?? this.themeIndex,
+    themeMode: themeMode ?? this.themeMode,
     accentColor: clearAccentColor ? null : (accentColor ?? this.accentColor),
     iconStyle: iconStyle ?? this.iconStyle,
     autoFillCompatibility: autoFillCompatibility ?? this.autoFillCompatibility,

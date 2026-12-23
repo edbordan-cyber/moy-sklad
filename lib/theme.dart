@@ -461,15 +461,35 @@ class AppTheme {
   }
 
   /// Полная тема из настроек пользователя (акцент, карточки, кнопки, текст, фон).
-  static ThemeData fromSettings(AppSettings settings) {
+  /// [brightness] задаёт светлый/тёмный режим приложения (themeMode),
+  /// при этом палитра (акцент/градиент) берётся из выбранной темы.
+  static ThemeData fromSettings(
+    AppSettings settings, {
+    Brightness? brightness,
+  }) {
     final kind = kindFromIndex(settings.themeIndex);
-    final brightness = kind == AppThemeKind.daylight
-        ? Brightness.light
-        : Brightness.dark;
+    final effectiveBrightness = brightness ??
+        (kind == AppThemeKind.daylight ? Brightness.light : Brightness.dark);
     final hasCustomBackground = backgroundDecoration(settings) != null;
+    // Для светлого режима берём нейтральные светлые поверхности, если пользователь
+    // не задал свои цвета вручную, чтобы текст/контраст оставались читаемыми.
+    final usePresetSurfaces = settings.surfaceColor == null &&
+        settings.textColor == null &&
+        settings.textSecondaryColor == null;
+    final baseColors = _themeColors[kind]!;
+    final colors = (effectiveBrightness == Brightness.light && usePresetSurfaces)
+        ? const _ThemeColors(
+            seed: Color(0xFF0E9F8A),
+            surface: Color(0xFFF7F8FA),
+            canvas: Color(0xFFFFFFFF),
+            card: Color(0xFFFFFFFF),
+            gradientStart: Color(0xFFEAF6F2),
+            gradientEnd: Color(0xFFD3ECE6),
+          )
+        : baseColors;
     return _buildTheme(
-      _themeColors[kind]!,
-      brightness,
+      colors,
+      effectiveBrightness,
       accentColor: settings.accentColor,
       surfaceColor: settings.surfaceColor,
       buttonColor: settings.buttonColor,
