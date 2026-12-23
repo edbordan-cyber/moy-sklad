@@ -200,6 +200,7 @@ class AppSettings {
     int? catalogFilter,
     int? catalogSort,
     bool? catalogCompactView,
+    int? catalogDisplayMode,
     bool? historyAutoRefresh,
     bool? strictMode,
     bool? glassEffect,
