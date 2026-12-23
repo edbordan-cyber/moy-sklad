@@ -633,6 +633,7 @@ class CatalogScreenState extends State<CatalogScreen> {
   Widget _buildSearchAndFilterBar(BuildContext context) {
     final store = context.read<AppStore>();
     final scheme = Theme.of(context).colorScheme;
+    final displayMode = store.settings.catalogDisplayMode;
     final isSelector = store.settings.catalogViewMode == 2;
 
     return Padding(
@@ -664,8 +665,43 @@ class CatalogScreenState extends State<CatalogScreen> {
           ),
           const SizedBox(height: 8),
           _buildFilterChips(store),
-          if (isSelector) ...[
+          if (!isSelector) ...[
             const SizedBox(height: 8),
+            // Режим отображения каталога
+            DropdownButton<int>(
+              value: displayMode,
+              icon: const Icon(Icons.view_list),
+              elevation: 16,
+              style: const TextStyle(color: Colors.deepPurple),
+              underline: Container(
+                height: 2,
+                color: Colors.deepPurpleAccent,
+              ),
+              onChanged: (int? newMode) {
+                store.updateSettings(store.settings.copyWith(catalogDisplayMode: newMode!));
+              },
+              items: <DropdownMenuItem<int>>[
+                const DropdownMenuItem<int>(
+                  value: 0,
+                  child: Text('Плитка'),
+                ),
+                const DropdownMenuItem<int>(
+                  value: 1,
+                  child: Text('Компакт'),
+                ),
+                const DropdownMenuItem<int>(
+                  value: 2,
+                  child: Text('Список'),
+                ),
+                const DropdownMenuItem<int>(
+                  value: 3,
+                  child: Text('Полный текст'),
+                ),
+              ],
+            ),
+          ] else ...[
+            const SizedBox(height: 8),
+            // В режиме селектора показываем кнопки добавления
             Row(
               children: [
                 Expanded(
