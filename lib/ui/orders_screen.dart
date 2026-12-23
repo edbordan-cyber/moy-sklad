@@ -205,14 +205,16 @@ class OrdersScreen extends StatelessWidget {
   /// или материала (material_photos). Возвращает (null, ...) если фото нет.
   (String?, String) _itemPhoto(OrderItem item, AppStore store) {
     if (item.productId != null) {
-      final p = store.products.firstWhereOrNull((x) => x.id == item.productId);
-      if (p != null && p.photos.isNotEmpty) {
-        return (p.photos.first, PhotoService.photosDirName);
+      for (final p in store.products) {
+        if (p.id == item.productId && p.photos.isNotEmpty) {
+          return (p.photos.first, PhotoService.photosDirName);
+        }
       }
     } else if (item.materialId != null) {
-      final m = store.materials.firstWhereOrNull((x) => x.id == item.materialId);
-      if (m != null && m.photos.isNotEmpty) {
-        return (m.photos.first, PhotoService.materialPhotosDirName);
+      for (final m in store.materials) {
+        if (m.id == item.materialId && m.photos.isNotEmpty) {
+          return (m.photos.first, PhotoService.materialPhotosDirName);
+        }
       }
     }
     return (null, PhotoService.photosDirName);
