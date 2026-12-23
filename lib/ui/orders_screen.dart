@@ -59,9 +59,7 @@ class OrdersScreen extends StatelessWidget {
               color: Colors.transparent,
               child: InkWell(
                 borderRadius: BorderRadius.circular(12),
-                onTap: enabled && onTap != null
-                    ? () => Navigator.of(dialogContext).pop(onTap)
-                    : null,
+                onTap: enabled && onTap != null ? () => onTap() : null,
                 child: Opacity(
                   opacity: enabled ? 1 : 0.38,
                   child: Padding(
