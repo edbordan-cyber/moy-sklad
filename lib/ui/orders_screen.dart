@@ -522,6 +522,7 @@ class _AddOrderItemSheetState extends State<_AddOrderItemSheet> {
           title: 'Изделия каталога',
           store: store,
           canSort: true,
+          canSearch: true,
           emptyText: 'Каталог пуст. Сначала добавьте изделия.',
           entries: store.products
               .map(
@@ -732,6 +733,7 @@ class _SourcePickerScreen extends StatefulWidget {
     required this.entries,
     required this.store,
     this.canSort = false,
+    this.canSearch = false,
   });
 
   @override
@@ -740,11 +742,18 @@ class _SourcePickerScreen extends StatefulWidget {
 
 class _SourcePickerScreenState extends State<_SourcePickerScreen> {
   late int _sortMode;
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _sortMode = widget.store.settings.orderPickerSort;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   /// Возвращает копию списка, отсортированную по выбранному режиму.
@@ -783,6 +792,23 @@ class _SourcePickerScreenState extends State<_SourcePickerScreen> {
     }
     return list;
   }
+
+  /// Фильтрация записей по поисковому запросу:
+  /// ищет по названию и артикулу, без учёта регистра;
+  /// несколько слов через пробел — все должны совпадать (AND).
+  /// Поиск по цифрам артикула работает без символа # (например «136» → «Арт. 136»).
+  List<_SourceEntry> _filtered(List<_SourceEntry> entries) {
+    final query = _searchController.text.trim();
+    if (query.isEmpty) return entries;
+    final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return entries;
+    return entries.where((e) {
+      final haystack = '${e.name} ${e.article}'.toLowerCase();
+      return words.every((w) => haystack.contains(w));
+    }).toList();
+  }
+
+  bool get _hasQuery => _searchController.text.trim().isNotEmpty;
 
   String _sortLabel(int mode) => switch (mode) {
         0 => 'По названию (А → Я)',
@@ -832,8 +858,65 @@ class _SourcePickerScreenState extends State<_SourcePickerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sorted = _sorted(widget.entries);
+    final filtered = _filtered(widget.entries);
+    final sorted = _sorted(filtered);
     final scheme = Theme.of(context).colorScheme;
+    final hasQuery = _hasQuery;
+
+    Widget listContent() {
+      if (sorted.isEmpty) {
+        if (hasQuery) {
+          return const Center(
+            child: Text(
+              'Ничего не найдено',
+              style: TextStyle(fontSize: 16, color: Colors.grey),
+            ),
+          );
+        }
+        return EmptyState(icon: Icons.search_off, title: widget.emptyText, subtitle: '');
+      }
+      return ListView.builder(
+        itemCount: sorted.length,
+        itemBuilder: (context, index) {
+          final e = sorted[index];
+          return ListTile(
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: SizedBox.fromSize(
+                size: const Size(56, 56),
+                child: e.photoFileName == null
+                    ? Container(
+                        width: 56,
+                        height: 56,
+                        alignment: Alignment.center,
+                        child: Icon(
+                          Icons.image_outlined,
+                          size: 26,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      )
+                    : StoredImage(
+                        fileName: e.photoFileName!,
+                        fit: BoxFit.cover,
+                        folder: e.photoFolder ?? PhotoService.photosDirName,
+                      ),
+              ),
+            ),
+            title: Text(e.name),
+            subtitle: Text(
+              e.subtitle,
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+            trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+            onTap: () => Navigator.pop(context, e),
+          );
+        },
+      );
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.title),
@@ -846,45 +929,55 @@ class _SourcePickerScreenState extends State<_SourcePickerScreen> {
             ),
         ],
       ),
-      body: sorted.isEmpty
-          ? EmptyState(icon: Icons.search_off, title: widget.emptyText, subtitle: '')
-          : ListView.builder(
-              itemCount: sorted.length,
-              itemBuilder: (context, index) {
-                final e = sorted[index];
-                return ListTile(
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: SizedBox.fromSize(
-                      size: const Size(56, 56),
-                      child: e.photoFileName == null
-                          ? Container(
-                              width: 56,
-                              height: 56,
-                              alignment: Alignment.center,
-                              child: Icon(
-                                Icons.image_outlined,
-                                size: 26,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              ),
-                            )
-                          : StoredImage(
-                              fileName: e.photoFileName!,
-                              fit: BoxFit.cover,
-                              folder: e.photoFolder ?? PhotoService.photosDirName,
-                            ),
-                    ),
+      body: Column(
+        children: [
+          if (widget.canSearch)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'Поиск по названию или артикулу...',
+                  hintStyle: TextStyle(
+                    fontSize: 14,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-                  title: Text(e.name),
-                  subtitle: Text(
-                    e.subtitle,
-                    style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: hasQuery
+                      ? IconButton(
+                          icon: const Icon(Icons.clear, size: 20),
+                          tooltip: 'Очистить',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() {});
+                          },
+                        )
+                      : null,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+                  filled: true,
+                  fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
                   ),
-                  trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-                  onTap: () => Navigator.pop(context, e),
-                );
-              },
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide(color: scheme.primary),
+                  ),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
             ),
+          Expanded(
+            child: listContent(),
+          ),
+        ],
+      ),
     );
   }
 }
