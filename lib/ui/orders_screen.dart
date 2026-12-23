@@ -109,93 +109,97 @@ class OrdersScreen extends StatelessWidget {
         ? 'Со склада'
         : 'Вручную';
     final (photoFileName, photoFolder) = _itemPhoto(item, store);
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _itemThumbnail(context, photoFileName, photoFolder),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.name,
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '$source • ${dateTimeStr(item.createdAt)}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      if (item.note.isNotEmpty)
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPress: () => _delete(context, store, item),
+      child: Card(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _itemThumbnail(context, photoFileName, photoFolder),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          item.note,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            fontStyle: FontStyle.italic,
+                          item.name,
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w700,
                           ),
-                          maxLines: 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                    ],
+                        Text(
+                          '$source • ${dateTimeStr(item.createdAt)}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        if (item.note.isNotEmpty)
+                          Text(
+                            item.note,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              fontStyle: FontStyle.italic,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-                Text(
-                  '${item.quantity} шт',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
+                  Text(
+                    '${item.quantity} шт',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _statusChip(
-                  icon: _payIcon(item.payStatus),
-                  label: _payLabel(item.payStatus),
-                  color: _payColor(context, item.payStatus),
-                  tooltip: 'Статус оплаты — нажмите, чтобы изменить',
-                  onTap: () => store.cycleOrderPayStatus(item.id),
-                ),
-                _statusChip(
-                  icon: _availIcon(item.availStatus),
-                  label: _availLabel(item.availStatus),
-                  color: _availColor(context, item.availStatus),
-                  tooltip: 'Статус наличия — нажмите, чтобы изменить',
-                  onTap: () => store.cycleOrderAvailStatus(item.id),
-                ),
-                const Spacer(),
-                IconButton(
-                  icon: Icon(
-                    Icons.delete_outline,
-                    color: Theme.of(context).colorScheme.danger,
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  _statusChip(
+                    icon: _payIcon(item.payStatus),
+                    label: _payLabel(item.payStatus),
+                    color: _payColor(context, item.payStatus),
+                    tooltip: 'Статус оплаты — нажмите, чтобы изменить',
+                    onTap: () => store.cycleOrderPayStatus(item.id),
                   ),
-                  tooltip: 'Удалить',
-                  onPressed: () => _delete(context, store, item),
-                ),
-              ],
-            ),
-          ],
+                  const SizedBox(width: 8),
+                  _statusChip(
+                    icon: _availIcon(item.availStatus),
+                    label: _availLabel(item.availStatus),
+                    color: _availColor(context, item.availStatus),
+                    tooltip: 'Статус наличия — нажмите, чтобы изменить',
+                    onTap: () => store.cycleOrderAvailStatus(item.id),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: Icon(
+                      Icons.delete_outline,
+                      color: Theme.of(context).colorScheme.danger,
+                    ),
+                    tooltip: 'Удалить',
+                    onPressed: () => _delete(context, store, item),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -318,13 +322,15 @@ class OrdersScreen extends StatelessWidget {
   }
 }
 
-/// Источник позиции для выбора: название, подпись, ссылки и тег для автозаполнения.
+/// Источник позиции для выбора: название, подпись, ссылки, тег и фото для миниатюры.
 typedef _SourceEntry = ({
   String name,
   String subtitle,
   String? productId,
   String? materialId,
   String tag,
+  String? photoFileName,
+  String? photoFolder,
 });
 
 class _AddOrderItemSheet extends StatefulWidget {
@@ -385,6 +391,8 @@ class _AddOrderItemSheetState extends State<_AddOrderItemSheet> {
                   productId: p.id,
                   materialId: null,
                   tag: p.article.isEmpty ? '' : 'Арт. ${p.article}',
+                  photoFileName: p.photos.isNotEmpty ? p.photos.first : null,
+                  photoFolder: PhotoService.photosDirName,
                 ),
               )
               .toList(),
@@ -411,6 +419,8 @@ class _AddOrderItemSheetState extends State<_AddOrderItemSheet> {
                   productId: null,
                   materialId: m.id,
                   tag: '',
+                  photoFileName: m.photos.isNotEmpty ? m.photos.first : null,
+                  photoFolder: PhotoService.materialPhotosDirName,
                 ),
               )
               .toList(),
@@ -582,12 +592,26 @@ class _SourcePickerScreen extends StatelessWidget {
               itemBuilder: (context, index) {
                 final e = entries[index];
                 return ListTile(
-                  leading: CircleAvatar(
-                    child: Icon(
-                      e.productId != null
-                          ? Icons.precision_manufacturing_outlined
-                          : Icons.inventory_2_outlined,
-                      size: 20,
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox.fromSize(
+                      size: const Size(56, 56),
+                      child: e.photoFileName == null
+                          ? Container(
+                              width: 56,
+                              height: 56,
+                              alignment: Alignment.center,
+                              child: Icon(
+                                Icons.image_outlined,
+                                size: 26,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                            )
+                          : StoredImage(
+                              fileName: e.photoFileName!,
+                              fit: BoxFit.cover,
+                              folder: e.photoFolder ?? PhotoService.photosDirName,
+                            ),
                     ),
                   ),
                   title: Text(e.name),
