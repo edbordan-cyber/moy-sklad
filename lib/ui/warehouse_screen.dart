@@ -86,7 +86,18 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   Future<void> _openEditor(AppStore store, MaterialItem? item) async {
     final saved = await showMaterialEditor(context, item);
     if (saved == null || !mounted) return;
-    await store.saveMaterial(saved);
+    try {
+      await store.saveMaterial(saved);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Ошибка сохранения материала: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+      return;
+    }
     // Сбрасываем кэш после сохранения, чтобы гарантировать обновление списка
     _cachedMaterials = null;
     _cachedMaterialsSource = null;
@@ -337,7 +348,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
             duration: const Duration(milliseconds: 180),
             opacity: fabVisible ? 1 : 0,
             child: FloatingActionButton.extended(
-              onPressed: () {
+              onPressed: () async {
                 final store = context.read<AppStore>();
                 if (_tabIndex == 0) {
                   Navigator.push<bool>(
@@ -356,7 +367,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                     }
                   });
                 } else {
-                  _openEditor(store, null);
+                  await _openEditor(store, null);
                 }
               },
               icon: const Icon(Icons.add),
