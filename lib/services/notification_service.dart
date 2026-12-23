@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:intl/intl.dart';
+import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../models/calendar_event.dart';
@@ -26,10 +27,10 @@ class NotificationService {
 
   Future<void> init() async {
     if (_initialized) return;
-    tz.initializeTimeZones();
+    tzdata.initializeTimeZones();
     try {
-      final name = await FlutterTimezone.getLocalTimezone();
-      _location = tz.getLocation(name);
+      final info = await FlutterTimezone.getLocalTimezone();
+      _location = tz.getLocation(info.identifier);
     } catch (_) {
       // Если устройство вернуло неизвестную зону — используем московское время.
       try {
@@ -41,7 +42,7 @@ class NotificationService {
     const settings = InitializationSettings(
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
     );
-    await _plugin.initialize(initializationSettings: settings);
+    await _plugin.initialize(settings: settings);
     _initialized = true;
   }
 
@@ -59,7 +60,7 @@ class NotificationService {
   Future<void> cancelEvent(int? notificationId) async {
     if (notificationId == null) return;
     await init();
-    await _plugin.cancel(notificationId);
+    await _plugin.cancel(id: notificationId);
   }
 
   /// Планирует (или перепланирует) уведомление для записи.
@@ -68,7 +69,7 @@ class NotificationService {
   Future<void> scheduleEvent(CalendarEvent event) async {
     await init();
     final id = event.notificationId ?? 1;
-    await _plugin.cancel(id);
+    await _plugin.cancel(id: id);
     if (!event.remindEnabled || event.done) return;
     final fireAt = event.notifyAt;
     if (!fireAt.isAfter(DateTime.now())) return;

@@ -38,8 +38,8 @@ jobs:
         run: |
           for f in android/app/build.gradle.kts android/app/build.gradle; do
             if [ -f "$f" ]; then
-              sed -i '/compileSdk[[:space:]]*=/c\    compileSdk = 36' "$f"
-              sed -i '/compileSdkVersion[[:space:]]*=/c\        compileSdkVersion = 36' "$f"
+              sed -i '/compileSdk[[:space:]]*=/c\    compileSdk = 37' "$f"
+              sed -i '/compileSdkVersion[[:space:]]*=/c\        compileSdkVersion = 37' "$f"
             fi
           done
 
@@ -55,10 +55,14 @@ jobs:
               kts = name.endswith('.kts')
               if 'coreLibraryDesugaringEnabled' not in s and 'isCoreLibraryDesugaringEnabled' not in s:
                   flag = 'isCoreLibraryDesugaringEnabled = true' if kts else 'coreLibraryDesugaringEnabled true'
-                  dep = ('coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
-                         if kts else 'coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"')
                   s = s.replace('compileOptions {', 'compileOptions {\n        ' + flag, 1)
-                  s = s.replace('dependencies {', 'dependencies {\n    ' + dep, 1)
+              dep = ('coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+                     if kts else 'coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"')
+              if 'coreLibraryDesugaring(' not in s and 'coreLibraryDesugaring "' not in s:
+                  if 'dependencies {' in s:
+                      s = s.replace('dependencies {', 'dependencies {\n    ' + dep, 1)
+                  else:
+                      s = s.rstrip() + '\n\ndependencies {\n    ' + dep + '\n}\n'
               if 'multiDexEnabled' not in s:
                   md = 'multiDexEnabled = true' if kts else 'multiDexEnabled true'
                   s = s.replace('defaultConfig {', 'defaultConfig {\n        ' + md, 1)
