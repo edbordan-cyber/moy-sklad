@@ -567,66 +567,14 @@ class CatalogScreenState extends State<CatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final viewMode = context.watch<AppStore>().settings.catalogViewMode;
-    final isCatalogTabActive = context.watch<AppStore>().settings.catalogViewMode == 2;
-
-    // Mode 2: Selector mode (full screen, different layout)
-    // Показываем selector всегда, когда активна вкладка «Каталог» (устанавливается из AppShell)
-    if (isCatalogTabActive) {
-      return _SelectorScreen(
-        key: _selectorKey,
-        store: context.read<AppStore>(),
-        onBackToCatalog: () {
-          final store = context.read<AppStore>();
-          store.updateSettings(store.settings.copyWith(catalogViewMode: 0));
-        },
-      );
-    }
-
-    // Обычный режим каталога (viewMode 0 или 1) — возвращаем старый экран
-    // для совместимости, но с ограниченным функционалом
-    final store = context.read<AppStore>();
-    final currentView = store.settings.catalogViewMode;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Каталог'),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.tune),
-            tooltip: 'Вид каталога',
-            onPressed: () async {
-              final store = context.read<AppStore>();
-              final current = store.settings.catalogViewMode;
-              final next = (current + 1) % 3;
-              await store.updateSettings(
-                store.settings.copyWith(catalogViewMode: next),
-              );
-            },
-          ),
-          IconButton(
-            icon: const Icon(Icons.view_module),
-            tooltip: 'Подбор изделия',
-            onPressed: () async {
-              await store.updateSettings(
-                store.settings.copyWith(catalogViewMode: 2),
-              );
-            },
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          _buildSearchAndFilterBar(context),
-          Expanded(
-            child: _currentCategoryId == null
-                ? _buildRootView(context)
-                : _buildFolderView(context),
-          ),
-        ],
-      ),
-      floatingActionButton: _buildFab(context),
+    // Вкладка «Каталог» всегда открывает единый экран «Подбор изделия».
+    // Старый дубль-каталог с крупными карточками во всю ширину убран.
+    return _SelectorScreen(
+      key: _selectorKey,
+      store: context.read<AppStore>(),
+      onBackToCatalog: () {
+        // Корневой экран вкладки: назад не нужен (стрелка скрыта в селекторе).
+      },
     );
   }
 
@@ -1549,13 +1497,12 @@ class _FolderCard extends StatelessWidget {
                             ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: isCompact ? 1 : 2),
-                    // Status subtitle (empty by default, set by caller if needed)
-                    const Text(''),
-                  ],
+                      const SizedBox(height: 2),
+                      // Status subtitle (empty by default, set by caller if needed)
+                      const Text(''),
+                    ],
+                  ),
                 ),
-              ),
             ],
           ),
         ),
@@ -2074,31 +2021,64 @@ class _SelectorScreenState extends State<_SelectorScreen>
         .toList();
   }
 
+  List<Product> _productsInCategoryTree(ProductCategory category) {
+    final ids = widget.store.productCategoryDescendantIds(category.id)
+      ..add(category.id);
+    final seen = <String>{};
+    final out = <Product>[];
+    for (final p in widget.store.products) {
+      final inTree = (p.categoryId != null && ids.contains(p.categoryId)) ||
+          p.compatibleCategoryIds.any(ids.contains);
+      if (inTree && seen.add(p.id)) out.add(p);
+    }
+    return out;
+  }
+
   void _onBrandTap(ProductCategory brand) {
     HapticFeedback.lightImpact();
+    final models = widget.store.productSubcategories(brand.id);
+    final products = models.isEmpty ? _productsInCategoryTree(brand) : <Product>[];
     setState(() {
       _selectedBrand = brand;
       _selectedModel = null;
       _selectedEngine = null;
       _engineNote = null;
-      _productsForEngine = [];
-      _selectedProduct = null;
+      _productsForEngine = products;
+      _selectedProduct = products.isNotEmpty ? products.first : null;
     });
-    _modelAnimController.forward(from: 0);
-    _scrollToSection(_modelSectionKey);
+    if (models.isEmpty) {
+      _modelAnimController.reset();
+      _engineAnimController.reset();
+      _productAnimController.forward(from: 0);
+      _scrollToSection(_productsSectionKey);
+    } else {
+      _modelAnimController.forward(from: 0);
+      _engineAnimController.reset();
+      _productAnimController.reset();
+      _scrollToSection(_modelSectionKey);
+    }
   }
 
   void _onModelTap(ProductCategory model) {
     HapticFeedback.lightImpact();
+    final engines = widget.store.productSubcategories(model.id);
+    final products = engines.isEmpty ? _productsInCategoryTree(model) : <Product>[];
     setState(() {
       _selectedModel = model;
       _selectedEngine = null;
       _engineNote = null;
-      _productsForEngine = [];
-      _selectedProduct = null;
+      _productsForEngine = products;
+      _selectedProduct = products.isNotEmpty ? products.first : null;
     });
-    _engineAnimController.forward(from: 0);
-    _scrollToSection(_engineSectionKey);
+    if (engines.isEmpty) {
+      _engineAnimController.reset();
+      _productAnimController.forward(from: 0);
+      _scrollToSection(_productsSectionKey);
+    } else {
+      _engineAnimController.forward(from: 0);
+      _productAnimController.reset();
+      _scrollToSection(_engineSectionKey);
+    }
   }
 
   void _onEngineTap(ProductCategory engine) {
@@ -2606,145 +2586,115 @@ class _SelectorScreenState extends State<_SelectorScreen>
   Widget _buildBrandLogo(ProductCategory brand) {
     final assetPath = _getBrandAssetPath(brand.name);
     final isSelected = _selectedBrand?.id == brand.id;
-
     final isEgrPlaceholder = _brandKey(brand.name) == 'egr';
-    // Кастомное фото папки (галерея/камера или встроенная иконка из
-    // редактора) важнее PNG по имени марки: раньше оно здесь вообще
-    // не показывалось, и смена фото в селекторе выглядела сломанной.
     final hasCustomPhoto = brand.photo != null && brand.photo!.isNotEmpty;
     final photoAsset = catalogCategoryPhotoAsset(brand.photo);
 
-    // Раньше у плитки марки не было обработчика нажатия (в отличие от
-    // моделей/двигателей на InkWell) - из-за этого тапы в «1. Марка»
-    // не срабатывали. Теперь плитка обрабатывает нажатие через InkWell.
+    Widget image;
+    if (hasCustomPhoto) {
+      image = photoAsset != null
+          ? Image.asset(assetPath, fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => _buildBrandFallback(brand))
+          : (brand.photo != null
+              ? StoredImage(
+                  fileName: brand.photo!,
+                  folder: PhotoService.categoryPhotosDirName,
+                  fit: BoxFit.cover,
+                )
+              : _buildBrandFallback(brand));
+      // prefer actual custom asset/file
+      if (photoAsset != null) {
+        image = Image.asset(photoAsset, fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => _buildBrandFallback(brand));
+      }
+    } else if (isEgrPlaceholder) {
+      image = _buildBrandFallback(brand);
+    } else {
+      image = Image.asset(
+        assetPath,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => _buildBrandFallback(brand),
+      );
+    }
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: () => _onBrandTap(brand),
         onLongPress: () => _showSelectorFolderMenu(brand),
         borderRadius: BorderRadius.circular(16),
-        child: Container(
-          width: double.infinity,
-          height: 80,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
           decoration: catalogTileDecoration(
             context,
             baseColor: _selCardBase,
             borderColor: isSelected ? _selAccent : _selBorder,
-            borderWidth: isSelected ? 2.5 : 1.5,
+            borderWidth: isSelected ? 2.5 : 1.2,
+            borderRadius: BorderRadius.circular(16),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(16),
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Logo image
-                Center(
-                  // 17-я позиция EGR: аккуратная стандартная иконка-заглушка
-                  // вместо отсутствующего PNG. У остальных марок PNG - только
-                  // картинка, название марки всегда под ней (2-3 строки).
-                  child: hasCustomPhoto
-                      ? Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              height: 44,
-                              width: 80,
-                              child: photoAsset != null
-                                  ? Image.asset(
-                                      photoAsset,
-                                      fit: BoxFit.contain,
-                                      errorBuilder: (_, __, ___) =>
-                                          _buildBrandFallback(brand),
-                                    )
-                                  : StoredImage(
-                                      fileName: brand.photo!,
-                                      folder:
-                                          PhotoService.categoryPhotosDirName,
-                                      fit: BoxFit.cover,
-                                    ),
-                            ),
-                            const SizedBox(height: 4),
-                            // Title: 2-3 line wrap, large contrast white
-                            Expanded(
-                              child: Text(
-                                brand.name,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: _selText,
-                                  height: 1.3,
-                                ),
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        )
-                      : isEgrPlaceholder
-                      ? _buildBrandFallback(brand)
-                      : Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Image.asset(
-                              assetPath,
-                              height: 44,
-                              width: 80,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) =>
-                                  _buildBrandFallback(brand),
-                            ),
-                            const SizedBox(height: 4),
-                            // Title: 2-3 line wrap, large contrast white
-                            Expanded(
-                              child: Text(
-                                brand.name,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: _selText,
-                                  height: 1.3,
-                                ),
-                                maxLines: 3,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                            child: image,
+                          ),
                         ),
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        height: 34,
+                        child: Center(
+                          child: Text(
+                            brand.name,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: _selText,
+                              height: 1.2,
+                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                // Selection overlay
                 if (isSelected)
                   Container(
                     decoration: BoxDecoration(
-                      color: _selAccent.withValues(alpha: 0.15),
+                      color: _selAccent.withValues(alpha: 0.10),
                       borderRadius: BorderRadius.circular(16),
                     ),
                   ),
-                // Checkmark
                 if (isSelected)
                   Positioned(
-                    top: 8,
-                    right: 8,
+                    top: 6,
+                    right: 6,
                     child: Container(
-                      width: 24,
-                      height: 24,
+                      width: 22,
+                      height: 22,
                       decoration: BoxDecoration(
                         color: _selAccent,
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: _selAccent.withValues(alpha: 0.4),
+                            color: _selAccent.withValues(alpha: 0.35),
                             blurRadius: 6,
-                            spreadRadius: 1,
                           ),
                         ],
                       ),
-                      child: Icon(
-                        Icons.check,
-                        size: 16,
-                        color: AppTheme.onColor(_selAccent),
-                      ),
+                      child: Icon(Icons.check, size: 14, color: AppTheme.onColor(_selAccent)),
                     ),
                   ),
               ],
@@ -2781,109 +2731,70 @@ class _SelectorScreenState extends State<_SelectorScreen>
 
   Widget _buildModelCard(ProductCategory model) {
     final assetPath = _getModelAssetPath(model.name);
-    final modelPhotoAsset = catalogCategoryPhotoAsset(model.photo);
-    final modelHasPhoto = model.photo != null && model.photo!.isNotEmpty;
     final isSelected = _selectedModel?.id == model.id;
-    final hasEngineChildren = widget.store
-        .productSubcategories(model.id)
-        .isNotEmpty;
+    final hasEngineChildren = widget.store.productSubcategories(model.id).isNotEmpty;
+    final compact = widget.store.settings.catalogDisplayMode == 1;
 
     return SizedBox(
       width: double.infinity,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          // Тап активен всегда: модель без двигателей открывает шаг
-          // двигателя с пустым состоянием и кнопкой добавления, а не
-          // «мёртвую» плитку с onTap: null.
           onTap: () => _onModelTap(model),
           onLongPress: () => _showSelectorFolderMenu(model),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           child: Container(
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.all(compact ? 8 : 10),
             decoration: catalogTileDecoration(
               context,
               baseColor: _selCardBase,
               borderColor: isSelected ? _selAccent : _selBorder,
-              borderWidth: isSelected ? 2.5 : 1.5,
+              borderWidth: isSelected ? 2.2 : 1.2,
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Row(
               children: [
-                // Photo (left)
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   child: SizedBox(
-                    width: 80,
-                    height: 60,
+                    width: compact ? 64 : 72,
+                    height: compact ? 48 : 54,
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
                         Image.asset(
                           assetPath,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) =>
-                              _buildModelFallback(model),
+                          errorBuilder: (_, __, ___) => _buildModelFallback(model),
                         ),
                         if (isSelected)
-                          Container(
-                            decoration: BoxDecoration(
-                              color: _SelectorColors.accent.withValues(
-                                alpha: 0.15,
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
+                          Container(color: _selAccent.withValues(alpha: 0.12)),
                       ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                // Info (right)
+                const SizedBox(width: 10),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        model.name,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: isSelected
-                              ? _SelectorColors.accent
-                              : _SelectorColors.textPrimary,
-                        ),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      if (hasEngineChildren) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          'Выберите двигатель →',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: _SelectorColors.textMuted,
-                          ),
-                        ),
-                      ] else
-                        Text(
-                          'Двигателей не найдено',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: _SelectorColors.warning,
-                          ),
-                        ),
-                    ],
+                  child: Text(
+                    model.name,
+                    style: TextStyle(
+                      fontSize: compact ? 13 : 14,
+                      fontWeight: FontWeight.w700,
+                      color: isSelected ? _selAccent : _selText,
+                      height: 1.25,
+                    ),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                // Chevron (bottom right)
-                if (hasEngineChildren)
+                const SizedBox(width: 4),
+                if (isSelected)
+                  Icon(Icons.check_circle_rounded, size: 20, color: _selAccent)
+                else
                   Icon(
-                    Icons.chevron_right_rounded,
-                    size: 24,
-                    color: isSelected
-                        ? _SelectorColors.accent
-                        : _SelectorColors.textMuted,
+                    hasEngineChildren ? Icons.chevron_right_rounded : Icons.inventory_2_outlined,
+                    size: hasEngineChildren ? 22 : 18,
+                    color: _selTextMuted,
                   ),
               ],
             ),
@@ -2925,29 +2836,23 @@ class _SelectorScreenState extends State<_SelectorScreen>
 
   Widget _buildEngineItem(ProductCategory engine) {
     final isSelected = _selectedEngine?.id == engine.id;
-    final products = widget.store.products
-        .where(
-          (p) =>
-              p.categoryId == engine.id ||
-              p.compatibleCategoryIds.contains(engine.id),
-        )
-        .toList();
+    final products = _productsInEngine(engine);
     final hasProducts = products.isNotEmpty;
     final name = engine.name.replaceFirst(' ⚠ нет даунпайпов', '');
+    final compact = widget.store.settings.catalogDisplayMode == 1;
 
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: hasProducts ? () => _onEngineTap(engine) : null,
+        onTap: () => _onEngineTap(engine),
+        onLongPress: () => _showSelectorFolderMenu(engine),
         borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: compact ? 10 : 13),
           decoration: catalogTileDecoration(
             context,
-            baseColor: _SelectorColors.cardBg,
-            borderColor: isSelected
-                ? _SelectorColors.accent
-                : _SelectorColors.cardBorder,
+            baseColor: _selCardBase,
+            borderColor: isSelected ? _selAccent : _selBorder,
             borderWidth: isSelected ? 2 : 1,
             borderRadius: BorderRadius.circular(12),
           ),
@@ -2961,59 +2866,45 @@ class _SelectorScreenState extends State<_SelectorScreen>
                     Text(
                       name,
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: compact ? 13.5 : 15,
                         fontWeight: FontWeight.w700,
                         color: isSelected
-                            ? _SelectorColors.accent
+                            ? _selAccent
                             : hasProducts
-                            ? _SelectorColors.textPrimary
-                            : _SelectorColors.textMuted,
+                                ? _selText
+                                : _selTextMuted,
+                        height: 1.25,
                       ),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     if (!hasProducts)
                       Text(
-                        'Нет доступных изделий',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: _SelectorColors.warning,
-                        ),
+                        'Нет изделий (можно добавить)',
+                        style: TextStyle(fontSize: 11, color: _selTextMuted),
                       ),
                   ],
                 ),
               ),
               if (hasProducts) ...[
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: _SelectorColors.accent.withValues(alpha: 0.15),
+                    color: _selAccent.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    '${products.length} издел.',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: _SelectorColors.accent,
-                    ),
+                    '${products.length} изд.',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: _selAccent),
                   ),
                 ),
                 const SizedBox(width: 8),
-                Icon(
-                  isSelected ? Icons.expand_less : Icons.chevron_right_rounded,
-                  size: 22,
-                  color: isSelected
-                      ? _SelectorColors.accent
-                      : _SelectorColors.textMuted,
-                ),
-              ] else
-                Icon(
-                  Icons.block_rounded,
-                  size: 20,
-                  color: _SelectorColors.warning,
-                ),
+              ],
+              Icon(
+                isSelected ? Icons.expand_less : Icons.chevron_right_rounded,
+                size: 22,
+                color: isSelected ? _selAccent : _selTextMuted,
+              ),
             ],
           ),
         ),
@@ -3173,13 +3064,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new,
-            color: _SelectorColors.textPrimary,
-          ),
-          onPressed: widget.onBackToCatalog,
-        ),
+        automaticallyImplyLeading: false,
         title: const Text(
           'Подбор изделия',
           style: TextStyle(
@@ -3212,77 +3097,99 @@ class _SelectorScreenState extends State<_SelectorScreen>
           children: [
             // Search bar
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
               child: TextField(
                 controller: _searchController,
-                style: const TextStyle(color: _SelectorColors.textPrimary),
+                style: TextStyle(color: _selText),
                 decoration: InputDecoration(
                   hintText: 'Поиск по номеру пайпа (например, 25)',
-                  hintStyle: TextStyle(color: _SelectorColors.textMuted),
-                  prefixIcon: Icon(
-                    Icons.search,
-                    color: _SelectorColors.textMuted,
-                  ),
+                  hintStyle: TextStyle(color: _selTextMuted),
+                  prefixIcon: Icon(Icons.search, color: _selTextMuted),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
-                          icon: Icon(
-                            Icons.clear,
-                            color: _SelectorColors.textMuted,
-                          ),
+                          icon: Icon(Icons.clear, color: _selTextMuted),
                           onPressed: () {
                             _searchController.clear();
                             setState(() => _searchQuery = '');
                           },
                         )
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: Icon(
-                                Icons.qr_code_scanner_rounded,
-                                color: _SelectorColors.accent,
-                              ),
-                              tooltip: 'Сканировать QR/штрихкод',
-                              onPressed: () {
-                                // TODO: Implement scanner
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Сканер будет добавлен в следующем обновлении',
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ],
-                        ),
+                      : null,
                   filled: true,
-                  fillColor: _SelectorColors.cardBg,
+                  fillColor: _selCardBase,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: _SelectorColors.cardBorder,
-                      width: 1.5,
-                    ),
+                    borderSide: BorderSide(color: _selBorder, width: 1.2),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: _SelectorColors.cardBorder,
-                      width: 1.5,
-                    ),
+                    borderSide: BorderSide(color: _selBorder, width: 1.2),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: _SelectorColors.accent,
-                      width: 2,
-                    ),
+                    borderSide: BorderSide(color: _selAccent, width: 2),
                   ),
                 ),
-                onChanged: (v) =>
-                    setState(() => _searchQuery = v.trim().toLowerCase()),
-                onSubmitted: (_) {},
+                onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final parent = _selectedEngine?.id ?? _selectedModel?.id ?? _selectedBrand?.id;
+                        await _addFolder(parent);
+                      },
+                      icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                      label: const Text('Добавить папку', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _selText,
+                        side: BorderSide(color: _selBorder),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final target = _selectedEngine?.id ?? _selectedModel?.id ?? _selectedBrand?.id;
+                        if (target == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Сначала выберите папку/марку')));
+                          return;
+                        }
+                        await _addProductToCategory(target);
+                      },
+                      icon: const Icon(Icons.add_circle_outline, size: 18),
+                      label: const Text('Добавить изделие', maxLines: 1, overflow: TextOverflow.ellipsis),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _selText,
+                        side: BorderSide(color: _selBorder),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  PopupMenuButton<int>(
+                    tooltip: 'Вид отображения',
+                    icon: Icon(Icons.tune_rounded, color: _selTextSecondary),
+                    onSelected: (mode) {
+                      final store = widget.store;
+                      store.updateSettings(store.settings.copyWith(catalogDisplayMode: mode));
+                      setState(() {});
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 0, child: Text('Плитка с фото')),
+                      PopupMenuItem(value: 1, child: Text('Компактный вид')),
+                      PopupMenuItem(value: 2, child: Text('Список')),
+                      PopupMenuItem(value: 3, child: Text('Полный текст')),
+                    ],
+                  ),
+                ],
               ),
             ),
 
@@ -3313,59 +3220,49 @@ class _SelectorScreenState extends State<_SelectorScreen>
 
                     const SizedBox(height: 24),
 
-                    // Step 2: Model (2 columns)
-                    _buildStepHeader(
-                      title: '2. Модель',
-                      icon: Icons.model_training_rounded,
-                      subtitle: _selectedBrand == null
-                          ? 'Сначала выберите марку'
-                          : _selectedModel != null
-                          ? 'Выбрано: ${_selectedModel!.name}'
-                          : 'Модель не выбрана',
-                    ),
-                    const SizedBox(height: 12),
-                    SizeTransition(
-                      sizeFactor: CurvedAnimation(
-                        parent: _modelAnimController,
-                        curve: Curves.easeOutCubic,
+                    // Step 2: Model (2 columns) — скрываем, если у марки нет подпапок
+                    if (_selectedBrand != null && _models.isNotEmpty) ...[
+                      _buildStepHeader(
+                        title: '2. Модель',
+                        icon: Icons.model_training_rounded,
+                        subtitle: _selectedModel != null
+                            ? 'Выбрано: ${_selectedModel!.name}'
+                            : 'Модель не выбрана',
                       ),
-                      axisAlignment: -1.0,
-                      child: _selectedBrand == null
-                          ? _buildDisabledState('Сначала выберите марку')
-                          : _models.isEmpty
-                          ? _buildEmptyState('Моделей не найдено')
-                          : _buildModelGrid(),
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // Step 3: Engine
-                    _buildStepHeader(
-                      title: '3. Двигатель',
-                      icon: Icons.engineering_rounded,
-                      subtitle: _selectedModel == null
-                          ? 'Сначала выберите модель'
-                          : _selectedEngine != null
-                          ? 'Выбрано: ${_selectedEngine!.name.replaceFirst(" ⚠ нет даунпайпов", "")}'
-                          : 'Двигатель не выбран',
-                    ),
-                    const SizedBox(height: 12),
-                    SizeTransition(
-                      sizeFactor: CurvedAnimation(
-                        parent: _engineAnimController,
-                        curve: Curves.easeOutCubic,
+                      const SizedBox(height: 12),
+                      SizeTransition(
+                        sizeFactor: CurvedAnimation(
+                          parent: _modelAnimController,
+                          curve: Curves.easeOutCubic,
+                        ),
+                        axisAlignment: -1.0,
+                        child: _buildModelGrid(),
                       ),
-                      axisAlignment: -1.0,
-                      child: _selectedModel == null
-                          ? _buildDisabledState('Сначала выберите модель')
-                          : _engines.isEmpty
-                          ? _buildEmptyState('Двигателей не найдено')
-                          : _buildEngineList(),
-                    ),
+                      const SizedBox(height: 24),
+                    ],
 
-                    // Product list for selected engine
-                    if (_selectedEngine != null &&
-                        _productsForEngine.isNotEmpty) ...[
+                    // Step 3: Engine — скрываем, если у модели нет двигателей
+                    if (_selectedModel != null && _engines.isNotEmpty) ...[
+                      _buildStepHeader(
+                        title: '3. Двигатель',
+                        icon: Icons.engineering_rounded,
+                        subtitle: _selectedEngine != null
+                            ? 'Выбрано: ${_selectedEngine!.name.replaceFirst(" ⚠ нет даунпайпов", "")}'
+                            : 'Двигатель не выбран',
+                      ),
+                      const SizedBox(height: 12),
+                      SizeTransition(
+                        sizeFactor: CurvedAnimation(
+                          parent: _engineAnimController,
+                          curve: Curves.easeOutCubic,
+                        ),
+                        axisAlignment: -1.0,
+                        child: _buildEngineList(),
+                      ),
+                    ],
+
+                    // Product list: для выбранного двигателя, либо сразу для марки/модели без подпапок
+                    if (_productsForEngine.isNotEmpty) ...[
                       const SizedBox(height: 24),
                       SizeTransition(
                         sizeFactor: CurvedAnimation(
@@ -3375,6 +3272,12 @@ class _SelectorScreenState extends State<_SelectorScreen>
                         axisAlignment: -1.0,
                         child: _buildProductList(),
                       ),
+                    ] else if (_selectedBrand != null && _models.isEmpty) ...[
+                      const SizedBox(height: 24),
+                      _buildEmptyState('В этой папке пока нет изделий'),
+                    ] else if (_selectedModel != null && _engines.isEmpty) ...[
+                      const SizedBox(height: 24),
+                      _buildEmptyState('В этой папке пока нет изделий'),
                     ],
 
                     // Product detail
@@ -3492,8 +3395,8 @@ class _SelectorScreenState extends State<_SelectorScreen>
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        childAspectRatio: 1.3,
+        crossAxisCount: 3,
+        childAspectRatio: 0.95,
         crossAxisSpacing: 10,
         mainAxisSpacing: 10,
       ),
@@ -3521,7 +3424,7 @@ class _SelectorScreenState extends State<_SelectorScreen>
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
-            childAspectRatio: 1.6,
+            childAspectRatio: 1.45,
             crossAxisSpacing: 10,
             mainAxisSpacing: 10,
           ),
