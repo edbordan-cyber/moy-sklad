@@ -32,6 +32,13 @@ dependencies:
   # Состояние приложения
   provider: 6.1.6
 
+  # Календарь: голосовой ввод и точные локальные уведомления
+  speech_to_text: 7.5.0
+  permission_handler: 13.1.1
+  flutter_local_notifications: 22.3.3
+  flutter_timezone: 5.1.1
+  timezone: 0.11.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

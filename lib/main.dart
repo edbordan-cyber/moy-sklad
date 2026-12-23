@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'data/app_store.dart';
 import 'services/alert_controller.dart';
 import 'services/material_import_service.dart';
+import 'services/notification_service.dart';
 import 'theme.dart';
 import 'ui/app_shell.dart';
 import 'ui/snow_overlay.dart';
@@ -15,6 +16,8 @@ Future<void> main() async {
   await store.load();
   // Разовый импорт материалов из бэкапа при первом запуске
   await MaterialImportService.instance.ensureImported(store);
+  // Восстанавливаем точные напоминания календаря при каждом запуске.
+  await NotificationService.instance.rescheduleAll(store.calendarEvents);
   runApp(MoySkladApp(store: store));
 }
 

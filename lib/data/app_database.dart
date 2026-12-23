@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../models/app_settings.dart';
+import '../models/calendar_event.dart';
 import '../models/material_category.dart';
 import '../models/material_item.dart';
 import '../models/order_item.dart';
@@ -23,7 +24,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 13;
+  static const int schemaVersion = 14;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -81,6 +82,7 @@ class AppDatabase {
         await _applyV11Columns(db);
         await _applyV12Columns(db);
         await _applyV13Columns(db);
+        await _applyV14Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -157,6 +159,10 @@ class AppDatabase {
         // Миграция на версию 13: привязки материалов к папкам каталога (аддитивно).
         if (oldVersion < 13) {
           await _applyV13Columns(db);
+        }
+        // Миграция на версию 14: записи календаря (новая таблица, аддитивно).
+        if (oldVersion < 14) {
+          await _applyV14Columns(db);
         }
       },
     );
@@ -1373,6 +1379,53 @@ class AppDatabase {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_material_folder_links_category '
       'ON material_folder_links(category_id)',
+    );
+  }
+
+  /// Мягкая миграция v14: отдельная таблица записей календаря.
+  /// Существующие таблицы, колонки и данные не затрагиваются;
+  /// файл moy_sklad.db целиком попадает в ZIP-бэкап.
+  Future<void> _applyV14Columns(Database db) async {
+    await db.execute('''CREATE TABLE IF NOT EXISTS calendar_events (
+      id TEXT PRIMARY KEY,
+      date TEXT NOT NULL,
+      time TEXT NOT NULL,
+      text TEXT NOT NULL,
+      remind_enabled INTEGER NOT NULL DEFAULT 1,
+      remind_offset_minutes INTEGER NOT NULL DEFAULT 0,
+      notification_id INTEGER,
+      done INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    )''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_calendar_events_date ON calendar_events(date)',
+    );
+  }
+
+  /// Все записи календаря, упорядоченные по дате и времени.
+  Future<List<CalendarEvent>> getCalendarEvents() async {
+    final rows = await (await database).query(
+      'calendar_events',
+      orderBy: 'date ASC, time ASC',
+    );
+    return rows.map(CalendarEvent.fromMap).toList();
+  }
+
+  /// Создать или обновить запись календаря.
+  Future<void> saveCalendarEvent(CalendarEvent event) async {
+    await (await database).insert(
+      'calendar_events',
+      event.toMap(),
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Удалить запись календаря.
+  Future<void> deleteCalendarEvent(String id) async {
+    await (await database).delete(
+      'calendar_events',
+      where: 'id = ?',
+      whereArgs: [id],
     );
   }
 

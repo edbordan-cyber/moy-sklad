@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/app_settings.dart';
+import '../models/calendar_event.dart';
 import '../models/material_category.dart';
 import '../models/material_item.dart';
 import '../models/order_item.dart';
 import '../models/product.dart';
 import '../models/product_category.dart';
 import '../models/production_record.dart';
+import '../services/notification_service.dart';
 import '../services/photo_service.dart';
 import '../utils.dart';
 import 'app_database.dart';
@@ -22,6 +24,7 @@ class AppStore extends ChangeNotifier {
   List<MaterialCategory> materialCategories = const [];
   List<ProductCategory> productCategories = const [];
   List<OrderItem> orderItems = const [];
+  List<CalendarEvent> calendarEvents = const [];
   Map<String, List<String>> materialFolderLinks = const {};
   AppSettings settings = const AppSettings();
 
@@ -53,6 +56,7 @@ class AppStore extends ChangeNotifier {
     materialCategories = await _db.getMaterialCategories();
     productCategories = await _db.getProductCategories();
     orderItems = await _db.getOrderItems();
+    calendarEvents = await _db.getCalendarEvents();
     materialFolderLinks = await _db.getMaterialFolderLinks();
     settings = await _db.getSettings();
   }
@@ -584,6 +588,19 @@ class AppStore extends ChangeNotifier {
 
   Future<void> moveOrderItemToOrder(String id) async {
     await _db.moveOrderItem(id, false);
+    await reload();
+  }
+
+  // ---------------------------------------------------------------- календарь
+  Future<void> saveCalendarEvent(CalendarEvent event) async {
+    await _db.saveCalendarEvent(event);
+    await NotificationService.instance.scheduleEvent(event);
+    await reload();
+  }
+
+  Future<void> deleteCalendarEvent(CalendarEvent event) async {
+    await _db.deleteCalendarEvent(event.id);
+    await NotificationService.instance.cancelEvent(event.notificationId);
     await reload();
   }
 

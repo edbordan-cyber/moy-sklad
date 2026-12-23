@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
 import '../theme.dart';
+import 'calendar_screen.dart';
 import 'catalog_screen.dart';
 import 'history_screen.dart';
 import 'orders_screen.dart';
@@ -14,7 +15,7 @@ import 'settings_screen.dart';
 import 'warehouse_screen.dart';
 
 /// Оболочка с нижней навигацией по 5 разделам:
-/// Склад, Каталог, К отгрузке, Отчёты, Настройки.
+/// Склад, Каталог, К отгрузке, Отчёты, Календарь.
 /// История доступна из экрана «Отчёты».
 /// Системная кнопка «Назад»: сначала возвращает на уровень выше в каталоге
 /// или на первую вкладку; выход из приложения — только с главного экрана
@@ -46,6 +47,7 @@ class _AppShellState extends State<AppShell> {
       Icons.local_shipping,
     ),
     _NavDestination('Отчёты', Icons.description_outlined, Icons.description),
+    _NavDestination('Календарь', Icons.calendar_month_outlined, Icons.calendar_month),
   ];
 
   void _onBack(bool didPop, Object? result) {
@@ -86,6 +88,7 @@ class _AppShellState extends State<AppShell> {
       CatalogScreen(key: _catalogKey),
       const OrdersScreen(),
       const ReportsScreen(),
+      const CalendarScreen(),
     ];
     final iconStyle = context.watch<AppStore>().settings.iconStyle;
 

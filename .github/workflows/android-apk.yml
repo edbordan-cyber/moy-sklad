@@ -43,6 +43,28 @@ jobs:
             fi
           done
 
+      - name: Enable desugaring for exact scheduled notifications
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ('android/app/build.gradle.kts', 'android/app/build.gradle'):
+              p = Path(name)
+              if not p.exists():
+                  continue
+              s = p.read_text()
+              kts = name.endswith('.kts')
+              if 'coreLibraryDesugaringEnabled' not in s and 'isCoreLibraryDesugaringEnabled' not in s:
+                  flag = 'isCoreLibraryDesugaringEnabled = true' if kts else 'coreLibraryDesugaringEnabled true'
+                  dep = ('coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
+                         if kts else 'coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"')
+                  s = s.replace('compileOptions {', 'compileOptions {\n        ' + flag, 1)
+                  s = s.replace('dependencies {', 'dependencies {\n    ' + dep, 1)
+              if 'multiDexEnabled' not in s:
+                  md = 'multiDexEnabled = true' if kts else 'multiDexEnabled true'
+                  s = s.replace('defaultConfig {', 'defaultConfig {\n        ' + md, 1)
+              p.write_text(s)
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 

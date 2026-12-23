@@ -50,6 +50,8 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   String? _modelFilterId;
   String? _engineFilterId;
 
+  bool _fabVisible = true;
+
   @override
   void dispose() {
     _search.dispose();
@@ -256,47 +258,55 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     return store.materials.any((m) => m.minThreshold > 0 && m.stock < m.minThreshold);
   }
 
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollUpdateNotification) {
+      final delta = notification.scrollDelta ?? 0;
+      if (delta > 2 && _fabVisible) {
+        setState(() => _fabVisible = false);
+      } else if (delta < -2 && !_fabVisible) {
+        setState(() => _fabVisible = true);
+      }
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Склад'),
-        actions: [
-          IconButton(
-            tooltip: 'Проверить остатки',
-            icon: const Icon(Icons.notifications_active_outlined),
-            onPressed: () => _checkLow(context.read<AppStore>()),
+      floatingActionButton: AnimatedSlide(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        offset: _fabVisible ? Offset.zero : const Offset(0, 2.2),
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 180),
+          opacity: _fabVisible ? 1 : 0,
+          child: FloatingActionButton.extended(
+            onPressed: () {
+              final store = context.read<AppStore>();
+              if (_tabIndex == 0) {
+                Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute<bool>(
+                    builder: (_) => const ProductEditorScreen(),
+                  ),
+                ).then((saved) {
+                  if (saved == true && mounted) store.reload();
+                });
+              } else {
+                _openEditor(store, null);
+              }
+            },
+            icon: const Icon(Icons.add),
+            label: Text(_tabIndex == 0 ? 'Добавить изделие' : 'Добавить материал'),
           ),
-          IconButton(
-            tooltip: 'Категории материалов',
-            icon: const Icon(Icons.category_outlined),
-            onPressed: () => _manageCategories(context.read<AppStore>()),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          final store = context.read<AppStore>();
-          if (_tabIndex == 0) {
-            Navigator.push<bool>(
-              context,
-              MaterialPageRoute<bool>(
-                builder: (_) => const ProductEditorScreen(),
-              ),
-            ).then((saved) {
-              if (saved == true && mounted) store.reload();
-            });
-          } else {
-            _openEditor(store, null);
-          }
-        },
-        icon: const Icon(Icons.add),
-        label: Text(_tabIndex == 0 ? 'Добавить изделие' : 'Добавить материал'),
+        ),
       ),
       body: Consumer<AppStore>(
         builder: (context, store, _) {
-          if (store.loading)
+          if (store.loading) {
             return const Center(child: CircularProgressIndicator());
+          }
           if (store.error != null) {
             return EmptyState(
               icon: Icons.error_outline,
@@ -305,133 +315,199 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
             );
           }
           final items = _getFilteredAndSortedItems(store);
-          final themeKind = AppThemeKind
-              .values[store.settings.themeIndex % AppThemeKind.values.length];
+          final criticalMaterials = store.materials
+              .where((m) => m.minThreshold > 0 && m.stock < m.minThreshold)
+              .toList();
 
-          return Column(
-            children: [
-              _warehouseTabs(),
-              if (_tabIndex == 0)
-                Expanded(child: _finishedStockList(store))
-              else ...[
-                // Поиск
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                  child: TextField(
-                    controller: _search,
-                    onChanged: (_) => setState(() {}),
-                    decoration: const InputDecoration(
-                      hintText: 'Поиск по материалам',
-                      prefixIcon: Icon(Icons.search),
-                    ),
+          return SafeArea(
+            top: true,
+            bottom: false,
+            child: NotificationListener<ScrollNotification>(
+              onNotification: _onScrollNotification,
+              child: CustomScrollView(
+                slivers: [
+                  // Вся верхняя панель сворачивается целиком при скролле вниз
+                  // и плавно возвращается при скролле вверх (floating + snap).
+                  SliverAppBar(
+                    primary: false,
+                    floating: true,
+                    snap: true,
+                    pinned: false,
+                    elevation: 0,
+                    scrolledUnderElevation: 0,
+                    automaticallyImplyLeading: false,
+                    toolbarHeight: 0,
+                    expandedHeight: _headerExtent(),
+                    flexibleSpace: _buildCollapsibleHeader(store),
                   ),
-                ),
-                // Фильтры, сортировка, вид
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-                  child: _buildToolbar(store),
-                ),
-                // Категории (горизонтальные чипсы)
-                if (_groupByCategory)
-                  SizedBox(
-                    height: 44,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      children: [
-                        _CategoryChip(
-                          label: 'Все',
-                          isSelected: _selectedCategoryId == null,
-                          onTap: () => setState(() => _selectedCategoryId = null),
-                        ),
-                        ...store.materialCategories.map((cat) {
-                          return _CategoryChip(
-                            label: cat.name,
-                            isSelected: _selectedCategoryId == cat.id,
-                            onTap: () =>
-                                setState(() => _selectedCategoryId = cat.id),
-                          );
-                        }).toList(),
-                        const SizedBox(width: 8),
-                      ],
-                    ),
-                  ),
-                // Баннер "Критических позиций" — только если есть позиции с stock < minThreshold И minThreshold > 0
-                if (store.materials.any((m) => m.minThreshold > 0 && m.stock < m.minThreshold))
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF421A1E),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.redAccent.withValues(alpha: 0.5),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.warning_amber_rounded,
-                            color: Colors.redAccent,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              'Критических позиций: ${store.materials.where((m) => m.minThreshold > 0 && m.stock < m.minThreshold).length}',
-                              style: const TextStyle(color: Colors.white),
+                  if (_tabIndex == 0)
+                    ..._buildFinishedSlivers(store)
+                  else ...[
+                    if (criticalMaterials.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF421A1E),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Colors.redAccent.withValues(alpha: 0.5),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Критических позиций: ${criticalMaterials.length}',
+                                    style: const TextStyle(color: Colors.white),
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: () => _checkLow(store),
+                                  child: const Text('Подробнее'),
+                                ),
+                              ],
                             ),
                           ),
-                          TextButton(
-                            onPressed: () => _checkLow(store),
-                            child: const Text('Подробнее'),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                // Список материалов
-                Expanded(
-                  child: items.isEmpty
-                      ? EmptyState(
+                    if (items.isEmpty)
+                      SliverFillRemaining(
+                        hasScrollBody: false,
+                        child: EmptyState(
                           icon: Icons.inventory_2_outlined,
                           title: _selectedCategoryId == null
-                              ? (_search.text.trim().isEmpty
-                                    ? 'Склад пуст'
-                                    : 'Ничего не найдено')
+                              ? (_search.text.trim().isEmpty ? 'Склад пуст' : 'Ничего не найдено')
                               : 'В категории нет материалов',
                           subtitle: _selectedCategoryId == null
                               ? (_search.text.trim().isEmpty
                                     ? 'Добавьте первый материал — трубы, отводы, фланцы, гайки и другое.'
                                     : 'Попробуйте изменить запрос.')
                               : 'Добавьте материалы в эту категорию.',
-                          actionLabel:
-                              _selectedCategoryId == null && _search.text.trim().isEmpty
-                              ? 'Добавить материал'
-                              : null,
-                          onAction:
-                              _selectedCategoryId == null && _search.text.trim().isEmpty
-                              ? () => _openEditor(store, null)
-                              : null,
-                        )
-                      : _buildMaterialsList(store, items),
-                ),
-              ],
-            ],
+                          actionLabel: _selectedCategoryId == null && _search.text.trim().isEmpty ? 'Добавить материал' : null,
+                          onAction: _selectedCategoryId == null && _search.text.trim().isEmpty ? () => _openEditor(store, null) : null,
+                        ),
+                      )
+                    else
+                      ..._buildMaterialSlivers(store, items),
+                    const SliverToBoxAdapter(child: SizedBox(height: 96)),
+                  ],
+                ],
+              ),
+            ),
           );
         },
       ),
     );
   }
 
+  /// Высота сворачиваемой верхней панели (должна совпадать с суммой строк
+  /// в _buildCollapsibleHeader).
+  double _headerExtent() =>
+      56 + 54 + 56 + 48 + (_tabIndex == 0 ? 56 : (_groupByCategory ? 44 : 0));
+
+  /// Вся верхняя панель «Склад»: заголовок, переключатель вкладок,
+  /// поиск, фильтры и каскад/категории — скрывается и возвращается целиком.
+  Widget _buildCollapsibleHeader(AppStore store) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 56,
+          child: Row(
+            children: [
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  'Склад',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Проверить остатки',
+                icon: const Icon(Icons.notifications_active_outlined),
+                onPressed: () => _checkLow(store),
+              ),
+              IconButton(
+                tooltip: 'Категории материалов',
+                icon: const Icon(Icons.category_outlined),
+                onPressed: () => _manageCategories(store),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: 54, child: _warehouseTabs()),
+        SizedBox(
+          height: 56,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: TextField(
+              controller: _tabIndex == 0 ? _finishedSearch : _search,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: _tabIndex == 0
+                    ? 'Поиск по названию или артикулу...'
+                    : 'Поиск по материалам',
+                prefixIcon: const Icon(Icons.search),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+              ),
+            ),
+          ),
+        ),
+        if (_tabIndex == 0) ...[
+          SizedBox(height: 48, child: _buildFinishedToolbar(store)),
+          SizedBox(height: 56, child: _buildFinishedCascadeFilters(store)),
+        ] else ...[
+          SizedBox(height: 48, child: _buildToolbar(store)),
+          if (_groupByCategory)
+            SizedBox(height: 44, child: _buildCategoryChips(store)),
+        ],
+      ],
+    );
+  }
+
+  /// Горизонтальные чипсы категорий материалов (фиксированная высота).
+  Widget _buildCategoryChips(AppStore store) {
+    return ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      children: [
+        _CategoryChip(
+          label: 'Все',
+          isSelected: _selectedCategoryId == null,
+          onTap: () => setState(() => _selectedCategoryId = null),
+        ),
+        ...store.materialCategories.map((cat) {
+          return _CategoryChip(
+            label: cat.name,
+            isSelected: _selectedCategoryId == cat.id,
+            onTap: () => setState(() => _selectedCategoryId = cat.id),
+          );
+        }),
+        const SizedBox(width: 8),
+      ],
+    );
+  }
+
   /// Панель инструментов: фильтры, сортировка, вид, группировка
   Widget _buildToolbar(AppStore store) {
-    final scheme = Theme.of(context).colorScheme;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
         // Фильтры
         ChoiceChip(
           label: const Text('Все'),
@@ -503,20 +579,18 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
           icon: Icon(_groupByCategory ? Icons.group_work : Icons.group_work_outlined),
           onPressed: () => setState(() => _groupByCategory = !_groupByCategory),
         ),
-      ],
+        ],
+      ),
     );
   }
 
   /// Построение списка материалов с поддержкой группировки и компактного режима
-  Widget _buildMaterialsList(AppStore store, List<MaterialItem> items) {
+  List<Widget> _buildMaterialSlivers(AppStore store, List<MaterialItem> items) {
     if (_groupByCategory) {
-      // Группировка по категориям
       final Map<String?, List<MaterialItem>> grouped = {};
       for (final item in items) {
         grouped.putIfAbsent(item.categoryId, () => []).add(item);
       }
-
-      // Сортировка категорий: null (без категории) в конце, остальные по имени
       final sortedCategories = grouped.keys.toList()
         ..sort((a, b) {
           if (a == null) return 1;
@@ -526,44 +600,50 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
           return nameA.compareTo(nameB);
         });
 
-      return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-        itemCount: sortedCategories.length,
-        itemBuilder: (context, catIndex) {
-          final categoryId = sortedCategories[catIndex];
-          final categoryItems = grouped[categoryId]!;
-          final categoryName = categoryId == null
-              ? 'Без категории'
-              : store.materialCategoryById(categoryId)?.name ?? 'Неизвестно';
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (catIndex > 0) const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                child: Text(
-                  categoryName,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
+      final slivers = <Widget>[];
+      for (var catIndex = 0; catIndex < sortedCategories.length; catIndex++) {
+        final categoryId = sortedCategories[catIndex];
+        final categoryItems = grouped[categoryId]!;
+        final categoryName = categoryId == null
+            ? 'Без категории'
+            : store.materialCategoryById(categoryId)?.name ?? 'Неизвестно';
+        slivers.add(SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, catIndex > 0 ? 16 : 12, 16, 8),
+            child: Text(
+              categoryName,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.primary,
               ),
-              ...categoryItems.map((item) => _buildMaterialItem(store, item)),
-            ],
-          );
-        },
-      );
-    } else {
-      // Плоский список
-      return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-        itemCount: items.length,
-        itemBuilder: (context, index) => _buildMaterialItem(store, items[index]),
-      );
+            ),
+          ),
+        ));
+        slivers.add(SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => _buildMaterialItem(store, categoryItems[index]),
+              childCount: categoryItems.length,
+            ),
+          ),
+        ));
+      }
+      return slivers;
     }
+
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        sliver: SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => _buildMaterialItem(store, items[index]),
+            childCount: items.length,
+          ),
+        ),
+      ),
+    ];
   }
 
   Widget _buildMaterialItem(AppStore store, MaterialItem item) {
@@ -598,7 +678,10 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
       final scheme = Theme.of(context).colorScheme;
       return Expanded(
         child: GestureDetector(
-          onTap: () => setState(() => _tabIndex = index),
+          onTap: () => setState(() {
+            _tabIndex = index;
+            _fabVisible = true;
+          }),
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 4),
             padding: const EdgeInsets.symmetric(vertical: 10),
@@ -724,7 +807,64 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     return store.products.where((p) => p.minStock > 0 && p.stock < p.minStock).length;
   }
 
+  /// Первая строка фильтров изделий (фиксированная высота, горизонтальный скролл).
   Widget _buildFinishedToolbar(AppStore store) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          ChoiceChip(
+            label: const Text('Все'),
+            selected: _finishedFilter == ProductFilter.all,
+            onSelected: (_) => setState(() => _finishedFilter = ProductFilter.all),
+            tooltip: 'Показать все изделия',
+          ),
+          const SizedBox(width: 8),
+          ChoiceChip(
+            label: const Text('В наличии'),
+            selected: _finishedFilter == ProductFilter.inStock,
+            onSelected: (_) => setState(() => _finishedFilter = ProductFilter.inStock),
+            tooltip: 'Только с остатком > 0',
+          ),
+          const SizedBox(width: 8),
+          ChoiceChip(
+            label: const Text('Ниже порога'),
+            selected: _finishedFilter == ProductFilter.belowThreshold,
+            onSelected: (_) => setState(() => _finishedFilter = ProductFilter.belowThreshold),
+            tooltip: 'Только ниже мин. порога (minStock > 0)',
+          ),
+          const SizedBox(width: 12),
+          PopupMenuButton<ProductSort>(
+            tooltip: 'Сортировка',
+            icon: const Icon(Icons.sort),
+            onSelected: (value) => setState(() => _finishedSort = value),
+            itemBuilder: (context) => const [
+              PopupMenuItem(value: ProductSort.inStockFirst, child: Text('Сначала в наличии')),
+              PopupMenuItem(value: ProductSort.byName, child: Text('По названию')),
+              PopupMenuItem(value: ProductSort.byArticle, child: Text('По артикулу')),
+            ],
+          ),
+          IconButton(
+            tooltip: _finishedCompactMode ? 'Режим карточек' : 'Компактный список',
+            icon: Icon(_finishedCompactMode ? Icons.dashboard_outlined : Icons.view_list_outlined),
+            onPressed: () => setState(() => _finishedCompactMode = !_finishedCompactMode),
+          ),
+          IconButton(
+            tooltip: _finishedGroupByCategory ? 'Отключить группировку' : 'Группировать по категориям',
+            icon: Icon(_finishedGroupByCategory ? Icons.group_work : Icons.group_work_outlined),
+            onPressed: () => setState(() => _finishedGroupByCategory = !_finishedGroupByCategory),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Каскадный фильтр по категориям (Марка -> Модель -> Двигатель),
+  /// фиксированная высота, горизонтальный скролл.
+  Widget _buildFinishedCascadeFilters(AppStore store) {
     final brands = store.rootProductCategories;
     final models = _brandFilterId == null ? <ProductCategory>[] : store.productSubcategories(_brandFilterId);
     final engines = _modelFilterId == null ? <ProductCategory>[] : store.productSubcategories(_modelFilterId);
@@ -740,189 +880,94 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            ChoiceChip(
-              label: const Text('Все'),
-              selected: _finishedFilter == ProductFilter.all,
-              onSelected: (_) => setState(() => _finishedFilter = ProductFilter.all),
-              tooltip: 'Показать все изделия',
-            ),
-            ChoiceChip(
-              label: const Text('В наличии'),
-              selected: _finishedFilter == ProductFilter.inStock,
-              onSelected: (_) => setState(() => _finishedFilter = ProductFilter.inStock),
-              tooltip: 'Только с остатком > 0',
-            ),
-            ChoiceChip(
-              label: const Text('Ниже порога'),
-              selected: _finishedFilter == ProductFilter.belowThreshold,
-              onSelected: (_) => setState(() => _finishedFilter = ProductFilter.belowThreshold),
-              tooltip: 'Только ниже мин. порога (minStock > 0)',
-            ),
-            const SizedBox(width: 12),
-            PopupMenuButton<ProductSort>(
-              tooltip: 'Сортировка',
-              icon: const Icon(Icons.sort),
-              onSelected: (value) => setState(() => _finishedSort = value),
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: ProductSort.inStockFirst, child: Text('Сначала в наличии')),
-                PopupMenuItem(value: ProductSort.byName, child: Text('По названию')),
-                PopupMenuItem(value: ProductSort.byArticle, child: Text('По артикулу')),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 180,
+            child: DropdownButtonFormField<String?>(
+              value: brandOk ? _brandFilterId : null,
+              isExpanded: true,
+              decoration: deco('Марка'),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Все марки')),
+                ...brands.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))),
               ],
+              onChanged: (v) => setState(() {
+                _brandFilterId = v;
+                _modelFilterId = null;
+                _engineFilterId = null;
+              }),
             ),
-            IconButton(
-              tooltip: _finishedCompactMode ? 'Режим карточек' : 'Компактный список',
-              icon: Icon(_finishedCompactMode ? Icons.dashboard_outlined : Icons.view_list_outlined),
-              onPressed: () => setState(() => _finishedCompactMode = !_finishedCompactMode),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 180,
+            child: DropdownButtonFormField<String?>(
+              value: modelOk ? _modelFilterId : null,
+              isExpanded: true,
+              decoration: deco('Модель'),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Все модели')),
+                ...models.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))),
+              ],
+              onChanged: _brandFilterId == null ? null : (v) => setState(() {
+                _modelFilterId = v;
+                _engineFilterId = null;
+              }),
             ),
-            IconButton(
-              tooltip: _finishedGroupByCategory ? 'Отключить группировку' : 'Группировать по категориям',
-              icon: Icon(_finishedGroupByCategory ? Icons.group_work : Icons.group_work_outlined),
-              onPressed: () => setState(() => _finishedGroupByCategory = !_finishedGroupByCategory),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 200,
+            child: DropdownButtonFormField<String?>(
+              value: engineOk ? _engineFilterId : null,
+              isExpanded: true,
+              decoration: deco('Двигатель'),
+              items: [
+                const DropdownMenuItem<String?>(value: null, child: Text('Все двигатели')),
+                ...engines.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))),
+              ],
+              onChanged: _modelFilterId == null ? null : (v) => setState(() => _engineFilterId = v),
             ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        // Каскадный фильтр по категориям (Марка -> Модель -> Двигатель)
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            SizedBox(
-              width: 180,
-              child: DropdownButtonFormField<String?>(
-                value: brandOk ? _brandFilterId : null,
-                isExpanded: true,
-                decoration: deco('Марка'),
-                items: [
-                  const DropdownMenuItem<String?>(value: null, child: Text('Все марки')),
-                  ...brands.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))),
-                ],
-                onChanged: (v) => setState(() {
-                  _brandFilterId = v;
-                  _modelFilterId = null;
-                  _engineFilterId = null;
-                }),
-              ),
+          ),
+          if (_brandFilterId != null || _modelFilterId != null || _engineFilterId != null)
+            TextButton.icon(
+              onPressed: () => setState(() {
+                _brandFilterId = null;
+                _modelFilterId = null;
+                _engineFilterId = null;
+              }),
+              icon: const Icon(Icons.close, size: 18),
+              label: const Text('Все марки'),
             ),
-            SizedBox(
-              width: 180,
-              child: DropdownButtonFormField<String?>(
-                value: modelOk ? _modelFilterId : null,
-                isExpanded: true,
-                decoration: deco('Модель'),
-                items: [
-                  const DropdownMenuItem<String?>(value: null, child: Text('Все модели')),
-                  ...models.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))),
-                ],
-                onChanged: _brandFilterId == null ? null : (v) => setState(() {
-                  _modelFilterId = v;
-                  _engineFilterId = null;
-                }),
-              ),
-            ),
-            SizedBox(
-              width: 200,
-              child: DropdownButtonFormField<String?>(
-                value: engineOk ? _engineFilterId : null,
-                isExpanded: true,
-                decoration: deco('Двигатель'),
-                items: [
-                  const DropdownMenuItem<String?>(value: null, child: Text('Все двигатели')),
-                  ...engines.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))),
-                ],
-                onChanged: _modelFilterId == null ? null : (v) => setState(() => _engineFilterId = v),
-              ),
-            ),
-            if (_brandFilterId != null || _modelFilterId != null || _engineFilterId != null)
-              TextButton.icon(
-                onPressed: () => setState(() {
-                  _brandFilterId = null;
-                  _modelFilterId = null;
-                  _engineFilterId = null;
-                }),
-                icon: const Icon(Icons.close, size: 18),
-                label: const Text('Все марки'),
-              ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  List<Product> _getGroupedFinishedItems(AppStore store, List<Product> items) {
-    if (!_finishedGroupByCategory) return items;
-    // Группировка по категориям каталога
-    final Map<String?, List<Product>> grouped = {};
-    for (final item in items) {
-      // Используем первую совместимую категорию или основную
-      final catId = item.compatibleCategoryIds.isNotEmpty
-          ? item.compatibleCategoryIds.first
-          : item.categoryId;
-      grouped.putIfAbsent(catId, () => []).add(item);
-    }
-
-    final sortedCategories = grouped.keys.toList()
-      ..sort((a, b) {
-        if (a == null) return 1;
-        if (b == null) return -1;
-        final nameA = store.productCategoryById(a)?.name ?? '';
-        final nameB = store.productCategoryById(b)?.name ?? '';
-        return nameA.compareTo(nameB);
-      });
-
-    return grouped.entries.expand((e) => e.value).toList();
-  }
-
-  Widget _finishedStockList(AppStore store) {
+  List<Widget> _buildFinishedSlivers(AppStore store) {
     final items = _getFilteredAndSortedFinishedItems(store);
-    final displayItems = _finishedGroupByCategory ? _getGroupedFinishedItems(store, items) : items;
     final criticalCount = _getCriticalFinishedCount(store);
-
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: TextField(
-            controller: _finishedSearch,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: 'Поиск по названию или артикулу...',
-              prefixIcon: Icon(Icons.search),
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-          child: _buildFinishedToolbar(store),
-        ),
-        // Баннер "Критических позиций" — только если есть позиции с stock < minStock И minStock > 0
-        if (criticalCount > 0)
-          Padding(
+    return [
+      if (criticalCount > 0)
+        SliverToBoxAdapter(
+          child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: const Color(0xFF421A1E),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: Colors.redAccent.withValues(alpha: 0.5),
-                ),
+                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.5)),
               ),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.warning_amber_rounded,
-                    color: Colors.redAccent,
-                  ),
+                  const Icon(Icons.warning_amber_rounded, color: Colors.redAccent),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -938,17 +983,20 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
               ),
             ),
           ),
-        Expanded(
-          child: items.isEmpty
-              ? const EmptyState(
-                  icon: Icons.inventory_2_outlined,
-                  title: 'Изделий пока нет',
-                  subtitle: 'Добавьте изделие в каталоге или на складе — оно появится здесь с остатком.',
-                )
-              : _buildFinishedList(store, items),
         ),
-      ],
-    );
+      if (items.isEmpty)
+        const SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyState(
+            icon: Icons.inventory_2_outlined,
+            title: 'Изделий пока нет',
+            subtitle: 'Добавьте изделие в каталоге или на складе — оно появится здесь с остатком.',
+          ),
+        )
+      else
+        ..._buildFinishedSliversList(store, items),
+      const SliverToBoxAdapter(child: SizedBox(height: 96)),
+    ];
   }
 
   Future<void> _checkLowFinished(AppStore store) async {
@@ -968,7 +1016,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     await AlertController.instance.showLowStock(names, store.settings);
   }
 
-  Widget _buildFinishedList(AppStore store, List<Product> items) {
+  List<Widget> _buildFinishedSliversList(AppStore store, List<Product> items) {
     if (_finishedGroupByCategory) {
       final Map<String?, List<Product>> grouped = {};
       for (final item in items) {
@@ -977,7 +1025,6 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
             : item.categoryId;
         grouped.putIfAbsent(catId, () => []).add(item);
       }
-
       final sortedCategories = grouped.keys.toList()
         ..sort((a, b) {
           if (a == null) return 1;
@@ -986,44 +1033,50 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
           final nameB = store.productCategoryById(b)?.name ?? '';
           return nameA.compareTo(nameB);
         });
-
-      return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-        itemCount: sortedCategories.length,
-        itemBuilder: (context, catIndex) {
-          final categoryId = sortedCategories[catIndex];
-          final categoryItems = grouped[categoryId]!;
-          final categoryName = categoryId == null
-              ? 'Без категории'
-              : store.productCategoryById(categoryId)?.name ?? 'Неизвестно';
-
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (catIndex > 0) const SizedBox(height: 16),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-                child: Text(
-                  categoryName,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
+      final slivers = <Widget>[];
+      for (var catIndex = 0; catIndex < sortedCategories.length; catIndex++) {
+        final categoryId = sortedCategories[catIndex];
+        final categoryItems = grouped[categoryId]!;
+        final categoryName = categoryId == null
+            ? 'Без категории'
+            : store.productCategoryById(categoryId)?.name ?? 'Неизвестно';
+        slivers.add(SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(16, catIndex > 0 ? 16 : 12, 16, 8),
+            child: Text(
+              categoryName,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.primary,
               ),
-              ...categoryItems.map((item) => _buildFinishedItem(store, item)),
-            ],
-          );
-        },
-      );
-    } else {
-      return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
-        itemCount: items.length,
-        itemBuilder: (context, index) => _buildFinishedItem(store, items[index]),
-      );
+            ),
+          ),
+        ));
+        slivers.add(SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => _buildFinishedItem(store, categoryItems[index]),
+              childCount: categoryItems.length,
+            ),
+          ),
+        ));
+      }
+      return slivers;
     }
+
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        sliver: SliverList(
+          delegate: SliverChildBuilderDelegate(
+            (context, index) => _buildFinishedItem(store, items[index]),
+            childCount: items.length,
+          ),
+        ),
+      ),
+    ];
   }
 
   Widget _buildFinishedItem(AppStore store, Product product) {
