@@ -726,6 +726,7 @@ class _SourcePickerScreen extends StatefulWidget {
   final List<_SourceEntry> entries;
   final AppStore store;
   final bool canSort;
+  final bool canSearch;
 
   const _SourcePickerScreen({
     required this.title,
