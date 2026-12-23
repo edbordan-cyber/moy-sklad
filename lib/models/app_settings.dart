@@ -71,6 +71,11 @@ class AppSettings {
   /// Сортировка каталога: 0 — по умолчанию, 1 — в наличии → артикул, 2 — артикул, 3 — название.
   final int catalogSort;
 
+  /// Сортировка в селекторе «Изделия каталога» (экран добавления позиции отгрузки):
+  /// 0 — по названию (А → Я), 1 — по названию (Я → А), 2 — по артикулу ↑,
+  /// 3 — по артикулу ↓, 4 — по наличию (сначала запас > 0).
+  final int orderPickerSort;
+
   /// Режим отображения каталога: 0 — плитка (карточки), 1 — компактный вид,
   /// 2 — список (тонкие строки), 3 — полный текст (без картинок, акцент на читаемости).
   final int catalogDisplayMode;
@@ -167,6 +172,7 @@ class AppSettings {
     this.catalogViewMode = 2,
     this.catalogFilter = 0,
     this.catalogSort = 0,
+    this.orderPickerSort = 0,
     this.catalogCompactView = false,
     this.catalogDisplayMode = 0,
     this.historyAutoRefresh = true,
@@ -215,6 +221,7 @@ class AppSettings {
     int? catalogViewMode,
     int? catalogFilter,
     int? catalogSort,
+    int? orderPickerSort,
     bool? catalogCompactView,
     int? catalogDisplayMode,
     bool? historyAutoRefresh,
@@ -272,6 +279,7 @@ class AppSettings {
     catalogViewMode: catalogViewMode ?? this.catalogViewMode,
     catalogFilter: catalogFilter ?? this.catalogFilter,
     catalogSort: catalogSort ?? this.catalogSort,
+    orderPickerSort: orderPickerSort ?? this.orderPickerSort,
     catalogCompactView: catalogCompactView ?? this.catalogCompactView,
     catalogDisplayMode: catalogDisplayMode ?? this.catalogDisplayMode,
     historyAutoRefresh: historyAutoRefresh ?? this.historyAutoRefresh,

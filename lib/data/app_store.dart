@@ -528,10 +528,20 @@ class AppStore extends ChangeNotifier {
   // ---------------------------------------------------------------- заказы
   Future<void> saveOrderItem(OrderItem item) async {
     final existing = _findOrderItem(item.id);
+    final toSave = existing == null
+        ? item.copyWith(
+            sortOrder: orderItemsInShipping.isEmpty
+                ? 0
+                : orderItemsInShipping
+                          .map((o) => o.sortOrder)
+                          .reduce((a, b) => a > b ? a : b) +
+                      1,
+          )
+        : item;
     if (existing == null) {
-      await _db.insertOrderItem(item);
+      await _db.insertOrderItem(toSave);
     } else {
-      await _db.updateOrderItem(item);
+      await _db.updateOrderItem(toSave);
     }
     await reload();
   }
@@ -546,6 +556,29 @@ class AppStore extends ChangeNotifier {
   Future<void> deleteOrderItem(String id) async {
     await _db.deleteOrderItem(id);
     await reload();
+  }
+
+  /// Переместить позицию вверх/вниз в разделе «Готово к отгрузке» на delta
+  /// позиций (delta = +1 — вниз, -1 — вверх). Сохраняет новый порядок в БД.
+  Future<void> moveOrderItem(String id, int delta) async {
+    final visible = orderItemsInShipping;
+    final index = visible.indexWhere((o) => o.id == id);
+    final target = index + delta;
+    if (index < 0 || target < 0 || target >= visible.length) return;
+    final ordered = List<OrderItem>.from(visible);
+    final item = ordered.removeAt(index);
+    ordered.insert(target, item);
+    final slots = ordered.map((o) => o.sortOrder).toList()..sort();
+    var changed = false;
+    for (var i = 0; i < ordered.length; i++) {
+      final o = ordered[i];
+      final newOrder = slots[i];
+      if (o.sortOrder != newOrder || o.id == id) {
+        await _db.updateOrderItem(o.copyWith(sortOrder: newOrder));
+        changed = true;
+      }
+    }
+    if (changed) await reload();
   }
 
   Future<void> toggleOrderItemPaid(String id, bool isPaid) async {

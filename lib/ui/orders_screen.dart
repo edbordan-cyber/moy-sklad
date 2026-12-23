@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,6 +28,143 @@ class OrdersScreen extends StatelessWidget {
     );
     if (!ok) return;
     await store.deleteOrderItem(item.id);
+  }
+
+  /// Контекстное меню карточки позиции при долгом нажатии:
+  /// Переместить вверх / вниз (блокировано по краям списка) и Удалить из отгрузки.
+  void _showOrderItemMenu(BuildContext context, AppStore store, OrderItem item,
+      int index, int total) {
+    final canMoveUp = index > 0;
+    final canMoveDown = index < total - 1;
+    showGeneralDialog<OrderItem?>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Действия с позицией',
+      barrierColor: Colors.black38,
+      transitionDuration: const Duration(milliseconds: 160),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        final scheme = Theme.of(dialogContext).colorScheme;
+
+        Widget menuItem(
+          IconData icon,
+          String text, {
+          bool enabled = true,
+          Color? color,
+          VoidCallback? onTap,
+        }) {
+          final foreground = color ?? scheme.onSurface;
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: enabled && onTap != null
+                    ? () => Navigator.of(dialogContext).pop(onTap)
+                    : null,
+                child: Opacity(
+                  opacity: enabled ? 1 : 0.38,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(icon, size: 21, color: foreground),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            text,
+                            style: TextStyle(
+                              color: foreground,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        return BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+          child: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: Material(
+                  color: scheme.surface.withValues(alpha: 0.94),
+                  elevation: 16,
+                  shadowColor: Colors.black54,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                    side: BorderSide(color: scheme.outlineVariant),
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          menuItem(
+                            Icons.keyboard_arrow_up_rounded,
+                            'Переместить вверх',
+                            enabled: canMoveUp,
+                            onTap: () {
+                              Navigator.pop(dialogContext);
+                              store.moveOrderItem(item.id, -1);
+                            },
+                          ),
+                          menuItem(
+                            Icons.keyboard_arrow_down_rounded,
+                            'Переместить вниз',
+                            enabled: canMoveDown,
+                            onTap: () {
+                              Navigator.pop(dialogContext);
+                              store.moveOrderItem(item.id, 1);
+                            },
+                          ),
+                          Divider(height: 10, color: scheme.outlineVariant),
+                          menuItem(
+                            Icons.delete_outline_rounded,
+                            'Удалить из отгрузки',
+                            color: scheme.danger,
+                            onTap: () {
+                              Navigator.pop(dialogContext);
+                              _delete(context, store, item);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.96, end: 1).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );
   }
 
   Color _payColor(BuildContext context, String status) => switch (status) {
@@ -102,7 +241,8 @@ class OrdersScreen extends StatelessWidget {
     );
   }
 
-  Widget _itemCard(BuildContext context, AppStore store, OrderItem item) {
+  Widget _itemCard(BuildContext context, AppStore store, OrderItem item,
+      int index, int total) {
     final source = item.productId != null
         ? 'Из каталога'
         : item.materialId != null
@@ -111,7 +251,7 @@ class OrdersScreen extends StatelessWidget {
     final (photoFileName, photoFolder) = _itemPhoto(item, store);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onLongPress: () => _delete(context, store, item),
+      onLongPress: () => _showOrderItemMenu(context, store, item, index, total),
       child: Card(
         margin: const EdgeInsets.symmetric(vertical: 6),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -278,6 +418,7 @@ class OrdersScreen extends StatelessWidget {
           }
           final unpaid = items.where((o) => o.payStatus == kPayUnpaid).length;
           final partial = items.where((o) => o.payStatus == kPayPartial).length;
+          final paid = items.where((o) => o.payStatus == kPayPaid).length;
           return Column(
             children: [
               Padding(
@@ -288,7 +429,8 @@ class OrdersScreen extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Позиций: ${items.length} • Не оплачено: $unpaid • Частично: $partial',
+                        'Позиций: ${items.length} • Оплачено: $paid • '
+                        'Не оплачено: $unpaid • Частично: $partial',
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
@@ -303,7 +445,7 @@ class OrdersScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
                   itemCount: items.length,
                   itemBuilder: (context, index) =>
-                      _itemCard(context, store, items[index]),
+                      _itemCard(context, store, items[index], index, items.length),
                 ),
               ),
             ],
@@ -329,6 +471,8 @@ typedef _SourceEntry = ({
   String? productId,
   String? materialId,
   String tag,
+  String article,
+  double stock,
   String? photoFileName,
   String? photoFolder,
 });
@@ -378,6 +522,8 @@ class _AddOrderItemSheetState extends State<_AddOrderItemSheet> {
       MaterialPageRoute<_SourceEntry?>(
         builder: (_) => _SourcePickerScreen(
           title: 'Изделия каталога',
+          store: store,
+          canSort: true,
           emptyText: 'Каталог пуст. Сначала добавьте изделия.',
           entries: store.products
               .map(
@@ -391,6 +537,8 @@ class _AddOrderItemSheetState extends State<_AddOrderItemSheet> {
                   productId: p.id,
                   materialId: null,
                   tag: p.article.isEmpty ? '' : 'Арт. ${p.article}',
+                  article: p.article,
+                  stock: p.stock,
                   photoFileName: p.photos.isNotEmpty ? p.photos.first : null,
                   photoFolder: PhotoService.photosDirName,
                 ),
@@ -409,6 +557,7 @@ class _AddOrderItemSheetState extends State<_AddOrderItemSheet> {
       MaterialPageRoute<_SourceEntry?>(
         builder: (_) => _SourcePickerScreen(
           title: 'Склад материалов',
+          store: store,
           emptyText: 'Склад материалов пуст. Сначала добавьте материалы.',
           entries: store.materials
               .map(
@@ -419,6 +568,8 @@ class _AddOrderItemSheetState extends State<_AddOrderItemSheet> {
                   productId: null,
                   materialId: m.id,
                   tag: '',
+                  article: '',
+                  stock: m.stock,
                   photoFileName: m.photos.isNotEmpty ? m.photos.first : null,
                   photoFolder: PhotoService.materialPhotosDirName,
                 ),
@@ -570,27 +721,139 @@ class _AddOrderItemSheetState extends State<_AddOrderItemSheet> {
 }
 
 /// Экран выбора источника позиции (каталог или склад).
-class _SourcePickerScreen extends StatelessWidget {
+class _SourcePickerScreen extends StatefulWidget {
   final String title;
   final String emptyText;
   final List<_SourceEntry> entries;
+  final AppStore store;
+  final bool canSort;
 
   const _SourcePickerScreen({
     required this.title,
     required this.emptyText,
     required this.entries,
+    required this.store,
+    this.canSort = false,
   });
 
   @override
+  State<_SourcePickerScreen> createState() => _SourcePickerScreenState();
+}
+
+class _SourcePickerScreenState extends State<_SourcePickerScreen> {
+  late int _sortMode;
+
+  @override
+  void initState() {
+    super.initState();
+    _sortMode = widget.store.settings.orderPickerSort;
+  }
+
+  /// Возвращает копию списка, отсортированную по выбранному режиму.
+  List<_SourceEntry> _sorted(List<_SourceEntry> entries) {
+    final list = List<_SourceEntry>.from(entries);
+    final high = '\uFFFF'; // пустые артикулы в конец при возрастании
+    switch (_sortMode) {
+      case 0: // Название (А → Я)
+        list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        break;
+      case 1: // Название (Я → А)
+        list.sort((a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()));
+        break;
+      case 2: // Артикул (возрастание)
+        list.sort((a, b) {
+          final aa = a.article.isEmpty ? high : a.article;
+          final bb = b.article.isEmpty ? high : b.article;
+          return aa.compareTo(bb);
+        });
+        break;
+      case 3: // Артикул (убывание)
+        list.sort((a, b) {
+          final aa = a.article.isEmpty ? '' : a.article;
+          final bb = b.article.isEmpty ? '' : b.article;
+          return bb.compareTo(aa);
+        });
+        break;
+      case 4: // Наличие (запас > 0 сначала)
+        list.sort((a, b) {
+          final ha = a.stock > 0 ? 0 : 1;
+          final hb = b.stock > 0 ? 0 : 1;
+          if (ha != hb) return ha.compareTo(hb);
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+        break;
+    }
+    return list;
+  }
+
+  String _sortLabel(int mode) => switch (mode) {
+        0 => 'По названию (А → Я)',
+        1 => 'По названию (Я → А)',
+        2 => 'По артикулу (возрастание)',
+        3 => 'По артикулу (убывание)',
+        4 => 'По наличию (сначала в наличии)',
+        _ => 'По умолчанию',
+      };
+
+  Future<void> _pickSortMode() async {
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) {
+        final scheme = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: const Text('Сортировка изделий'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: List.generate(5, (i) {
+              final selected = i == _sortMode;
+              return ListTile(
+                leading: Icon(
+                  Icons.radio_button_checked,
+                  color: selected ? scheme.primary : null,
+                  size: 20,
+                ),
+                title: Text(
+                  _sortLabel(i),
+                  style: TextStyle(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.normal,
+                  ),
+                ),
+                onTap: () => Navigator.pop(dialogContext, i),
+              );
+            }),
+          ),
+        );
+      },
+    );
+    if (selected == null || selected == _sortMode) return;
+    setState(() => _sortMode = selected);
+    await widget.store.updateSettings(
+      widget.store.settings.copyWith(orderPickerSort: selected),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final sorted = _sorted(widget.entries);
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: entries.isEmpty
-          ? EmptyState(icon: Icons.search_off, title: emptyText, subtitle: '')
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          if (widget.canSort)
+            IconButton(
+              icon: const Icon(Icons.sort),
+              tooltip: 'Сортировка',
+              onPressed: _pickSortMode,
+            ),
+        ],
+      ),
+      body: sorted.isEmpty
+          ? EmptyState(icon: Icons.search_off, title: widget.emptyText, subtitle: '')
           : ListView.builder(
-              itemCount: entries.length,
+              itemCount: sorted.length,
               itemBuilder: (context, index) {
-                final e = entries[index];
+                final e = sorted[index];
                 return ListTile(
                   leading: ClipRRect(
                     borderRadius: BorderRadius.circular(8),

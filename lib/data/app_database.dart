@@ -24,7 +24,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 15;
+  static const int schemaVersion = 16;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -65,6 +65,7 @@ class AppDatabase {
         // колонок таблицы materials, чтобы старые БД пользователей
         // не ломали сохранение материала (например, отсутствие compat_tags).
         await _applyV15Columns(db);
+        await _applyV16Columns(db);
       },
       onCreate: (db, version) async {
         final batch = db.batch();
@@ -90,6 +91,7 @@ class AppDatabase {
         await _applyV13Columns(db);
         await _applyV14Columns(db);
         await _applyV15Columns(db);
+        await _applyV16Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -176,6 +178,11 @@ class AppDatabase {
         // созданных до соответствующих миграций. Без потери данных.
         if (oldVersion < 15) {
           await _applyV15Columns(db);
+        }
+        // Миграция на версию 16: колонка sort_order в таблице order_items
+        // для ручной сортировки позиций в разделе «Готово к отгрузке».
+        if (oldVersion < 16) {
+          await _applyV16Columns(db);
         }
       },
     );
@@ -983,14 +990,17 @@ class AppDatabase {
   Future<List<OrderItem>> getOrderItems({bool? isShipping}) async {
     final db = await database;
     if (isShipping == null) {
-      final rows = await db.query('order_items', orderBy: 'created_at DESC');
+      final rows = await db.query(
+        'order_items',
+        orderBy: 'sort_order ASC, created_at DESC',
+      );
       return rows.map(OrderItem.fromMap).toList(growable: false);
     }
     final rows = await db.query(
       'order_items',
       where: 'is_shipping = ?',
       whereArgs: [isShipping ? 1 : 0],
-      orderBy: 'created_at DESC',
+      orderBy: 'sort_order ASC, created_at DESC',
     );
     return rows.map(OrderItem.fromMap).toList(growable: false);
   }
@@ -1076,6 +1086,7 @@ class AppDatabase {
       backgroundGradientColorCount:
           int.tryParse(values['gradient_colors'] ?? '') ?? 2,
       catalogViewMode: int.tryParse(values['catalog_view'] ?? '') ?? 0,
+      orderPickerSort: int.tryParse(values['order_picker_sort'] ?? '') ?? 0,
       historyAutoRefresh: values['history_auto'] == null
           ? true
           : values['history_auto'] == '1',
@@ -1200,6 +1211,10 @@ class AppDatabase {
     await db.insert('app_settings', {
       'key': 'catalog_view',
       'value': settings.catalogViewMode.toString(),
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert('app_settings', {
+      'key': 'order_picker_sort',
+      'value': settings.orderPickerSort.toString(),
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     await db.insert('app_settings', {
       'key': 'history_auto',
@@ -1434,6 +1449,22 @@ class AppDatabase {
   /// созданных до соответствующих миграций. Без потери данных.
   Future<void> _applyV15Columns(Database db) async {
     for (final (table, column, definition) in _v15Columns) {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      if (info.any((row) => row['name'] == column)) continue;
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
+  }
+
+  /// Колонка sort_order в таблице order_items для ручной сортировки позиций
+  /// в разделе «Готово к отгрузке». Добавляется только если отсутствует.
+  static const List<(String, String, String)> _v16Columns = [
+    ('order_items', 'sort_order', 'INTEGER NOT NULL DEFAULT 0'),
+  ];
+
+  /// Мягкая миграция v16: гарантирует наличие колонки sort_order в таблице
+  /// order_items в существующих БД. Без потери данных.
+  Future<void> _applyV16Columns(Database db) async {
+    for (final (table, column, definition) in _v16Columns) {
       final info = await db.rawQuery('PRAGMA table_info($table)');
       if (info.any((row) => row['name'] == column)) continue;
       await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');

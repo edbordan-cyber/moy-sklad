@@ -32,6 +32,10 @@ class OrderItem {
   /// Статус наличия: [kAvailInStock] / [kAvailInProduction] / [kAvailWaiting].
   final String availStatus;
 
+  /// Порядок позиции в разделе «Готово к отгрузке» (сортировка пользователем).
+  /// Чем больше значение, тем ниже позиция в списке.
+  final int sortOrder;
+
   /// true = «Готово к отгрузке». Поле сохранено для совместимости данных;
   /// раздел «В заказе» удалён, все позиции относятся к отгрузке.
   final bool isShipping;
@@ -46,6 +50,7 @@ class OrderItem {
     required this.note,
     required this.payStatus,
     required this.availStatus,
+    required this.sortOrder,
     required this.isShipping,
     required this.createdAt,
   });
@@ -62,6 +67,7 @@ class OrderItem {
     required bool isShipping,
     String payStatus = kPayUnpaid,
     String availStatus = kAvailInStock,
+    int sortOrder = 0,
   }) {
     return OrderItem(
       id: newId(),
@@ -72,6 +78,7 @@ class OrderItem {
       note: note.trim(),
       payStatus: payStatus,
       availStatus: availStatus,
+      sortOrder: sortOrder,
       isShipping: isShipping,
       createdAt: DateTime.now(),
     );
@@ -85,6 +92,7 @@ class OrderItem {
     String? note,
     String? payStatus,
     String? availStatus,
+    int? sortOrder,
     bool? isPaid,
     bool? isShipping,
   }) => OrderItem(
@@ -98,6 +106,7 @@ class OrderItem {
         ? (payStatus ?? this.payStatus)
         : (isPaid ? kPayPaid : kPayUnpaid),
     availStatus: availStatus ?? this.availStatus,
+    sortOrder: sortOrder ?? this.sortOrder,
     isShipping: isShipping ?? this.isShipping,
     createdAt: createdAt,
   );
@@ -113,6 +122,7 @@ class OrderItem {
     'is_shipping': isShipping ? 1 : 0,
     'pay_status': payStatus,
     'avail_status': availStatus,
+    'sort_order': sortOrder,
     'created_at': createdAt.millisecondsSinceEpoch,
   };
 
@@ -129,6 +139,7 @@ class OrderItem {
       note: m['note'] as String? ?? '',
       payStatus: payStatus,
       availStatus: (m['avail_status'] as String?) ?? kAvailInStock,
+      sortOrder: (m['sort_order'] as num?)?.toInt() ?? 0,
       isShipping: true,
       createdAt: DateTime.fromMillisecondsSinceEpoch(
         (m['created_at'] as num?)?.toInt() ?? 0,
