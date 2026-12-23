@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../data/app_store.dart';
 import '../models/material_category.dart';
+import '../models/product_category.dart';
 import '../models/material_item.dart';
 import '../models/product.dart';
 import '../services/alert_controller.dart';
@@ -43,6 +44,11 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   ProductSort _finishedSort = ProductSort.inStockFirst;
   bool _finishedCompactMode = false;
   bool _finishedGroupByCategory = true;
+
+  // Каскадный фильтр Изделия: Марка -> Модель -> Двигатель
+  String? _brandFilterId;
+  String? _modelFilterId;
+  String? _engineFilterId;
 
   @override
   void dispose() {
@@ -654,6 +660,12 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
     }
   }
 
+  bool _productInBranch(AppStore store, Product p, String branchId) {
+    final ids = store.productCategoryDescendantIds(branchId)..add(branchId);
+    return (p.categoryId != null && ids.contains(p.categoryId)) ||
+        p.compatibleCategoryIds.any(ids.contains);
+  }
+
   List<Product> _getFilteredAndSortedFinishedItems(AppStore store) {
     var items = store.products.where((p) {
       final query = _finishedSearch.text.trim().toLowerCase().replaceAll('#', '');
@@ -669,6 +681,8 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
           return false;
         }
       }
+      final branch = _engineFilterId ?? _modelFilterId ?? _brandFilterId;
+      if (branch != null && !_productInBranch(store, p, branch)) return false;
       return true;
     }).toList();
 
@@ -711,78 +725,134 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   }
 
   Widget _buildFinishedToolbar(AppStore store) {
-    final scheme = Theme.of(context).colorScheme;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final brands = store.rootProductCategories;
+    final models = _brandFilterId == null ? <ProductCategory>[] : store.productSubcategories(_brandFilterId);
+    final engines = _modelFilterId == null ? <ProductCategory>[] : store.productSubcategories(_modelFilterId);
+    // сброс невалидных значений (если дерево поменялось)
+    final brandOk = _brandFilterId == null || brands.any((c) => c.id == _brandFilterId);
+    final modelOk = _modelFilterId == null || models.any((c) => c.id == _modelFilterId);
+    final engineOk = _engineFilterId == null || engines.any((c) => c.id == _engineFilterId);
+
+    InputDecoration deco(String label) => InputDecoration(
+          labelText: label,
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ChoiceChip(
-          label: const Text('Все'),
-          selected: _finishedFilter == ProductFilter.all,
-          onSelected: (_) => setState(() => _finishedFilter = ProductFilter.all),
-          tooltip: 'Показать все изделия',
-        ),
-        ChoiceChip(
-          label: const Text('В наличии'),
-          selected: _finishedFilter == ProductFilter.inStock,
-          onSelected: (_) => setState(() => _finishedFilter = ProductFilter.inStock),
-          tooltip: 'Только с остатком > 0',
-        ),
-        ChoiceChip(
-          label: const Text('Ниже порога'),
-          selected: _finishedFilter == ProductFilter.belowThreshold,
-          onSelected: (_) => setState(() => _finishedFilter = ProductFilter.belowThreshold),
-          tooltip: 'Только ниже мин. порога (minStock > 0)',
-        ),
-        const SizedBox(width: 12),
-        PopupMenuButton<ProductSort>(
-          tooltip: 'Сортировка',
-          icon: const Icon(Icons.sort),
-          onSelected: (value) => setState(() => _finishedSort = value),
-          itemBuilder: (context) => [
-            const PopupMenuItem(
-              value: ProductSort.inStockFirst,
-              child: Row(
-                children: [
-                  Icon(Icons.inventory_2_outlined, size: 20),
-                  SizedBox(width: 8),
-                  Text('Сначала в наличии'),
-                ],
-              ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            ChoiceChip(
+              label: const Text('Все'),
+              selected: _finishedFilter == ProductFilter.all,
+              onSelected: (_) => setState(() => _finishedFilter = ProductFilter.all),
+              tooltip: 'Показать все изделия',
             ),
-            const PopupMenuItem(
-              value: ProductSort.byName,
-              child: Row(
-                children: [
-                  Icon(Icons.sort_by_alpha, size: 20),
-                  SizedBox(width: 8),
-                  Text('По названию'),
-                ],
-              ),
+            ChoiceChip(
+              label: const Text('В наличии'),
+              selected: _finishedFilter == ProductFilter.inStock,
+              onSelected: (_) => setState(() => _finishedFilter = ProductFilter.inStock),
+              tooltip: 'Только с остатком > 0',
             ),
-            const PopupMenuItem(
-              value: ProductSort.byArticle,
-              child: Row(
-                children: [
-                  Icon(Icons.numbers, size: 20),
-                  SizedBox(width: 8),
-                  Text('По артикулу'),
-                ],
-              ),
+            ChoiceChip(
+              label: const Text('Ниже порога'),
+              selected: _finishedFilter == ProductFilter.belowThreshold,
+              onSelected: (_) => setState(() => _finishedFilter = ProductFilter.belowThreshold),
+              tooltip: 'Только ниже мин. порога (minStock > 0)',
+            ),
+            const SizedBox(width: 12),
+            PopupMenuButton<ProductSort>(
+              tooltip: 'Сортировка',
+              icon: const Icon(Icons.sort),
+              onSelected: (value) => setState(() => _finishedSort = value),
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: ProductSort.inStockFirst, child: Text('Сначала в наличии')),
+                PopupMenuItem(value: ProductSort.byName, child: Text('По названию')),
+                PopupMenuItem(value: ProductSort.byArticle, child: Text('По артикулу')),
+              ],
+            ),
+            IconButton(
+              tooltip: _finishedCompactMode ? 'Режим карточек' : 'Компактный список',
+              icon: Icon(_finishedCompactMode ? Icons.dashboard_outlined : Icons.view_list_outlined),
+              onPressed: () => setState(() => _finishedCompactMode = !_finishedCompactMode),
+            ),
+            IconButton(
+              tooltip: _finishedGroupByCategory ? 'Отключить группировку' : 'Группировать по категориям',
+              icon: Icon(_finishedGroupByCategory ? Icons.group_work : Icons.group_work_outlined),
+              onPressed: () => setState(() => _finishedGroupByCategory = !_finishedGroupByCategory),
             ),
           ],
         ),
-        const SizedBox(width: 8),
-        IconButton(
-          tooltip: _finishedCompactMode ? 'Режим карточек' : 'Компактный список',
-          icon: Icon(_finishedCompactMode ? Icons.dashboard_outlined : Icons.view_list_outlined),
-          onPressed: () => setState(() => _finishedCompactMode = !_finishedCompactMode),
-        ),
-        IconButton(
-          tooltip: _finishedGroupByCategory ? 'Отключить группировку' : 'Группировать по категориям',
-          icon: Icon(_finishedGroupByCategory ? Icons.group_work : Icons.group_work_outlined),
-          onPressed: () => setState(() => _finishedGroupByCategory = !_finishedGroupByCategory),
+        const SizedBox(height: 8),
+        // Каскадный фильтр по категориям (Марка -> Модель -> Двигатель)
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 180,
+              child: DropdownButtonFormField<String?>(
+                value: brandOk ? _brandFilterId : null,
+                isExpanded: true,
+                decoration: deco('Марка'),
+                items: [
+                  const DropdownMenuItem<String?>(value: null, child: Text('Все марки')),
+                  ...brands.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))),
+                ],
+                onChanged: (v) => setState(() {
+                  _brandFilterId = v;
+                  _modelFilterId = null;
+                  _engineFilterId = null;
+                }),
+              ),
+            ),
+            SizedBox(
+              width: 180,
+              child: DropdownButtonFormField<String?>(
+                value: modelOk ? _modelFilterId : null,
+                isExpanded: true,
+                decoration: deco('Модель'),
+                items: [
+                  const DropdownMenuItem<String?>(value: null, child: Text('Все модели')),
+                  ...models.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))),
+                ],
+                onChanged: _brandFilterId == null ? null : (v) => setState(() {
+                  _modelFilterId = v;
+                  _engineFilterId = null;
+                }),
+              ),
+            ),
+            SizedBox(
+              width: 200,
+              child: DropdownButtonFormField<String?>(
+                value: engineOk ? _engineFilterId : null,
+                isExpanded: true,
+                decoration: deco('Двигатель'),
+                items: [
+                  const DropdownMenuItem<String?>(value: null, child: Text('Все двигатели')),
+                  ...engines.map((c) => DropdownMenuItem<String?>(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))),
+                ],
+                onChanged: _modelFilterId == null ? null : (v) => setState(() => _engineFilterId = v),
+              ),
+            ),
+            if (_brandFilterId != null || _modelFilterId != null || _engineFilterId != null)
+              TextButton.icon(
+                onPressed: () => setState(() {
+                  _brandFilterId = null;
+                  _modelFilterId = null;
+                  _engineFilterId = null;
+                }),
+                icon: const Icon(Icons.close, size: 18),
+                label: const Text('Все марки'),
+              ),
+          ],
         ),
       ],
     );

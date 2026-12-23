@@ -2966,147 +2966,134 @@ class _SelectorScreenState extends State<_SelectorScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _SelectorColors.bgStart,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        title: const Text(
-          'Подбор изделия',
-          style: TextStyle(
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            color: _SelectorColors.textPrimary,
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.refresh_rounded,
-              color: _SelectorColors.textPrimary,
+    final topControls = Container(
+      color: Colors.transparent,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: TextField(
+              controller: _searchController,
+              style: TextStyle(color: _selText),
+              decoration: InputDecoration(
+                hintText: 'Поиск по названию, мотору или артикулу...',
+                hintStyle: TextStyle(color: _selTextMuted),
+                prefixIcon: Icon(Icons.search, color: _selTextMuted),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: Icon(Icons.clear, color: _selTextMuted),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                filled: true,
+                fillColor: _selCardBase,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: _selBorder, width: 1.2)),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: _selBorder, width: 1.2)),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: _selAccent, width: 2)),
+              ),
+              onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
             ),
-            tooltip: 'Сбросить выбор',
-            onPressed: _clearSelection,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final parent = _selectedEngine?.id ?? _selectedModel?.id ?? _selectedBrand?.id;
+                      await _addFolder(parent);
+                    },
+                    icon: const Icon(Icons.create_new_folder_outlined, size: 18),
+                    label: const Text('Добавить папку', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    style: OutlinedButton.styleFrom(foregroundColor: _selText, side: BorderSide(color: _selBorder), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final target = _selectedEngine?.id ?? _selectedModel?.id ?? _selectedBrand?.id;
+                      if (target == null) {
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Сначала выберите папку/марку')));
+                        return;
+                      }
+                      await _addProductToCategory(target);
+                    },
+                    icon: const Icon(Icons.add_circle_outline, size: 18),
+                    label: const Text('Добавить изделие', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    style: OutlinedButton.styleFrom(foregroundColor: _selText, side: BorderSide(color: _selBorder), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                PopupMenuButton<int>(
+                  tooltip: 'Вид отображения',
+                  icon: Icon(Icons.tune_rounded, color: _selTextSecondary),
+                  onSelected: (mode) {
+                    final store = widget.store;
+                    store.updateSettings(store.settings.copyWith(catalogDisplayMode: mode));
+                    setState(() {});
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 0, child: Text('Плитка с фото')),
+                    PopupMenuItem(value: 1, child: Text('Компактный вид')),
+                    PopupMenuItem(value: 2, child: Text('Список')),
+                    PopupMenuItem(value: 3, child: Text('Полный текст')),
+                  ],
+                ),
+              ],
+            ),
           ),
         ],
       ),
+    );
+
+    return Scaffold(
+      backgroundColor: _SelectorColors.bgStart,
       body: Container(
         decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [_SelectorColors.bgStart, _SelectorColors.bgEnd],
-          ),
+          gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_SelectorColors.bgStart, _SelectorColors.bgEnd]),
         ),
-        child: Column(
-          children: [
-            // Search bar
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: TextField(
-                controller: _searchController,
-                style: TextStyle(color: _selText),
-                decoration: InputDecoration(
-                  hintText: 'Поиск по названию, мотору или артикулу...',
-                  hintStyle: TextStyle(color: _selTextMuted),
-                  prefixIcon: Icon(Icons.search, color: _selTextMuted),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: Icon(Icons.clear, color: _selTextMuted),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: _selCardBase,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(color: _selBorder, width: 1.2),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(color: _selBorder, width: 1.2),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(color: _selAccent, width: 2),
-                  ),
-                ),
-                onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final parent = _selectedEngine?.id ?? _selectedModel?.id ?? _selectedBrand?.id;
-                        await _addFolder(parent);
-                      },
-                      icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-                      label: const Text('Добавить папку', maxLines: 1, overflow: TextOverflow.ellipsis),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _selText,
-                        side: BorderSide(color: _selBorder),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () async {
-                        final target = _selectedEngine?.id ?? _selectedModel?.id ?? _selectedBrand?.id;
-                        if (target == null) {
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Сначала выберите папку/марку')));
-                          return;
-                        }
-                        await _addProductToCategory(target);
-                      },
-                      icon: const Icon(Icons.add_circle_outline, size: 18),
-                      label: const Text('Добавить изделие', maxLines: 1, overflow: TextOverflow.ellipsis),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: _selText,
-                        side: BorderSide(color: _selBorder),
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  PopupMenuButton<int>(
-                    tooltip: 'Вид отображения',
-                    icon: Icon(Icons.tune_rounded, color: _selTextSecondary),
-                    onSelected: (mode) {
-                      final store = widget.store;
-                      store.updateSettings(store.settings.copyWith(catalogDisplayMode: mode));
-                      setState(() {});
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 0, child: Text('Плитка с фото')),
-                      PopupMenuItem(value: 1, child: Text('Компактный вид')),
-                      PopupMenuItem(value: 2, child: Text('Список')),
-                      PopupMenuItem(value: 3, child: Text('Полный текст')),
-                    ],
+        child: SafeArea(
+          bottom: false,
+          child: CustomScrollView(
+            controller: _scrollController,
+            slivers: [
+              SliverAppBar(
+                backgroundColor: _SelectorColors.bgStart,
+                elevation: 0,
+                pinned: false,
+                floating: true,
+                snap: true,
+                automaticallyImplyLeading: false,
+                title: const Text('Подбор изделия', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: _SelectorColors.textPrimary)),
+                centerTitle: true,
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.refresh_rounded, color: _SelectorColors.textPrimary),
+                    tooltip: 'Сбросить выбор',
+                    onPressed: _clearSelection,
                   ),
                 ],
               ),
-            ),
-
-            // Selection steps / global search results
-            Expanded(
-              child: SingleChildScrollView(
+              // Сворачиваемая верхняя панель (поиск + кнопки) — скрывается при скролле вниз, появляется при скролле вверх
+              SliverAppBar(
+                backgroundColor: _SelectorColors.bgStart,
+                elevation: 0,
+                pinned: false,
+                floating: true,
+                snap: true,
+                automaticallyImplyLeading: false,
+                toolbarHeight: 124,
+                flexibleSpace: topControls,
+              ),
+              SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+                sliver: SliverList(delegate: SliverChildListDelegate([
                     if (_searchQuery.isNotEmpty) ...[
                       _buildGlobalSearchResults(),
                     ] else ...[
@@ -3197,11 +3184,10 @@ class _SelectorScreenState extends State<_SelectorScreen>
                     ],
                     ], // end search else
                     const SizedBox(height: 32),
-                  ],
-                ),
+                  ])),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -13,8 +13,9 @@ import 'reports_screen.dart';
 import 'settings_screen.dart';
 import 'warehouse_screen.dart';
 
-/// Оболочка с нижней навигацией по шести разделам:
-/// Склад, Каталог, История, Готово к отгрузке, Отчёты, Настройки.
+/// Оболочка с нижней навигацией по 5 разделам:
+/// Склад, Каталог, К отгрузке, Отчёты, Настройки.
+/// История доступна из экрана «Отчёты».
 /// Системная кнопка «Назад»: сначала возвращает на уровень выше в каталоге
 /// или на первую вкладку; выход из приложения — только с главного экрана
 /// по повторному нажатию в течение 2 секунд.
@@ -39,14 +40,12 @@ class _AppShellState extends State<AppShell> {
       Icons.precision_manufacturing_outlined,
       Icons.precision_manufacturing,
     ),
-    _NavDestination('История', Icons.history, Icons.history),
     _NavDestination(
       'К отгрузке',
       Icons.local_shipping_outlined,
       Icons.local_shipping,
     ),
     _NavDestination('Отчёты', Icons.description_outlined, Icons.description),
-    _NavDestination('Настройки', Icons.settings_outlined, Icons.settings),
   ];
 
   void _onBack(bool didPop, Object? result) {
@@ -85,10 +84,8 @@ class _AppShellState extends State<AppShell> {
     final pages = [
       const WarehouseScreen(),
       CatalogScreen(key: _catalogKey),
-      const HistoryScreen(),
       const OrdersScreen(),
       const ReportsScreen(),
-      const SettingsScreen(),
     ];
     final iconStyle = context.watch<AppStore>().settings.iconStyle;
 

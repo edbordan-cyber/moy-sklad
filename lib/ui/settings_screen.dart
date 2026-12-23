@@ -89,7 +89,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
           const SizedBox(height: 8),
-          _paletteRow(onPick),
+          _paletteRow(onPick, current: value ?? fallback.value),
           if (contrast != null) ...[
             const SizedBox(height: 8),
             Row(
@@ -136,24 +136,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _paletteRow(void Function(int argb) onPick) {
+  Widget _paletteRow(void Function(int argb) onPick, {int? current}) {
     return Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: kAccentPalette.map((argb) {
-        return GestureDetector(
-          onTap: () => onPick(argb),
-          child: Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: Color(argb),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white30, width: 1),
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ...kAccentPalette.map((argb) {
+          return GestureDetector(
+            onTap: () => onPick(argb),
+            child: Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: Color(argb),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white30, width: 1),
+              ),
             ),
-          ),
-        );
-      }).toList(),
+          );
+        }),
+        ActionChip(
+          avatar: const Icon(Icons.palette_outlined, size: 16),
+          label: const Text('Палитра'),
+          visualDensity: VisualDensity.compact,
+          onPressed: () async {
+            final picked = await showDialog<int>(
+              context: context,
+              builder: (_) => _ColorPickerDialog(initial: Color(current ?? kAccentPalette.first)),
+            );
+            if (picked != null) onPick(picked);
+          },
+        ),
+      ],
     );
   }
 
@@ -436,10 +451,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final textSecondary = settings.textSecondaryColor != null
             ? Color(settings.textSecondaryColor!)
             : scheme.onSurfaceVariant;
+        Widget livePreview() {
+          final cBg = _effectiveBackground(currentTheme, settings);
+          final cStart = settings.gradientStartColor != null ? Color(settings.gradientStartColor!) : currentTheme.gradientStart;
+          final cEnd = settings.gradientEndColor != null ? Color(settings.gradientEndColor!) : currentTheme.gradientEnd;
+          final cMid = settings.gradientMidColor != null ? Color(settings.gradientMidColor!) : scheme.primary;
+          final cCard = settings.surfaceColor != null ? Color(settings.surfaceColor!) : AppThemeCard.color(currentTheme);
+          final cBtn = settings.buttonColor != null ? Color(settings.buttonColor!) : scheme.primary;
+          final cText = settings.textColor != null ? Color(settings.textColor!) : scheme.onSurface;
+          final cText2 = settings.textSecondaryColor != null ? Color(settings.textSecondaryColor!) : scheme.onSurfaceVariant;
+          final onBtn = AppTheme.onColor(cBtn);
+          return Container(
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: scheme.outline.withValues(alpha: 0.35)),
+              gradient: backgroundGradientOn
+                  ? (settings.backgroundGradientKind == 1
+                      ? RadialGradient(center: Alignment.center, radius: 1.2, colors: settings.backgroundGradientColorCount >= 3 ? [cStart, cMid, cEnd] : [cStart, cEnd])
+                      : LinearGradient(begin: AppTheme.gradientAlignment(settings.gradientDirection).$1, end: AppTheme.gradientAlignment(settings.gradientDirection).$2, colors: settings.backgroundGradientColorCount >= 3 ? [cStart, cMid, cEnd] : [cStart, cEnd]))
+                  : null,
+              color: backgroundGradientOn ? null : cBg,
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: cCard, borderRadius: BorderRadius.circular(12), border: Border.all(color: scheme.outline.withValues(alpha: 0.25))),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text('Образец карточки', style: TextStyle(fontWeight: FontWeight.w700, color: cText)),
+                const SizedBox(height: 2),
+                Text('Текст на выбранном фоне', style: TextStyle(fontSize: 12, color: cText2)),
+                const SizedBox(height: 8),
+                Row(children: [
+                  FilledButton(onPressed: () {}, style: FilledButton.styleFrom(backgroundColor: cBtn, foregroundColor: onBtn, minimumSize: const Size(0, 34), padding: const EdgeInsets.symmetric(horizontal: 12)), child: const Text('Кнопка')),
+                  const SizedBox(width: 10),
+                  Icon(Icons.circle, size: 14, color: scheme.primary),
+                  const SizedBox(width: 4),
+                  Text('Акцент', style: TextStyle(fontSize: 11, color: cText2)),
+                ]),
+              ]),
+            ),
+          );
+        }
         return Scaffold(
           appBar: AppBar(title: const Text('Настройки')),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+          body: Column(
+            children: [
+              livePreview(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Align(alignment: Alignment.centerLeft, child: Text('Живое превью (всегда видно при редактировании)', style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.6)))),
+              ),
+              Expanded(child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
               const SectionTitle('Оформление и тема'),
               const SizedBox(height: 10),
@@ -1660,6 +1724,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ],
+          )),
+            ],
           ),
         );
       },
@@ -1800,6 +1866,60 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _ColorPickerDialog extends StatefulWidget {
+  final Color initial;
+  const _ColorPickerDialog({required this.initial});
+  @override
+  State<_ColorPickerDialog> createState() => _ColorPickerDialogState();
+}
+
+class _ColorPickerDialogState extends State<_ColorPickerDialog> {
+  late double h, s, v, a;
+  @override
+  void initState() {
+    super.initState();
+    final hsv = HSVColor.fromColor(widget.initial);
+    h = hsv.hue; s = hsv.saturation; v = hsv.value; a = widget.initial.opacity;
+  }
+  Color get _color => HSVColor.fromAHSV(a, h, s, v).toColor();
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Выбор цвета'),
+      content: SizedBox(
+        width: 320,
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SizedBox(height: 180, width: double.infinity, child: LayoutBuilder(builder: (context, c) {
+            final w=c.maxWidth; final hh=c.maxHeight;
+            void pick(Offset p){ setState((){ s=(p.dx/w).clamp(0.0,1.0); v=1.0-(p.dy/hh).clamp(0.0,1.0); }); }
+            return GestureDetector(
+              onPanDown:(d)=>pick(d.localPosition), onPanUpdate:(d)=>pick(d.localPosition),
+              child: Stack(children:[
+                Container(decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), gradient: LinearGradient(colors:[Colors.white, HSVColor.fromAHSV(1,h,1,1).toColor()]))),
+                Container(decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), gradient: const LinearGradient(begin: Alignment.topCenter,end: Alignment.bottomCenter, colors:[Colors.transparent, Colors.black]))),
+                Positioned(left:(s*w)-7, top:((1-v)*hh)-7, child: Container(width:14,height:14, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white,width:2), color:_color))),
+              ]),
+            );
+          })),
+          const SizedBox(height: 12),
+          const Align(alignment: Alignment.centerLeft, child: Text('Оттенок', style: TextStyle(fontSize:12))),
+          Slider(min:0,max:360,value:h, onChanged:(val)=>setState(()=>h=val), activeColor: HSVColor.fromAHSV(1,h,1,1).toColor()),
+          Container(height:10, margin: const EdgeInsets.symmetric(horizontal: 12), decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), gradient: const LinearGradient(colors:[Color(0xFFFF0000),Color(0xFFFFFF00),Color(0xFF00FF00),Color(0xFF00FFFF),Color(0xFF0000FF),Color(0xFFFF00FF),Color(0xFFFF0000)]))),
+          const SizedBox(height: 8),
+          const Align(alignment: Alignment.centerLeft, child: Text('Прозрачность', style: TextStyle(fontSize:12))),
+          Slider(min:0,max:1,value:a, onChanged:(val)=>setState(()=>a=val)),
+          const SizedBox(height: 6),
+          Row(children:[Container(width:40,height:40, decoration: BoxDecoration(color:_color, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white24))), const SizedBox(width:10), Text('#${_color.value.toRadixString(16).padLeft(8,'0').toUpperCase()}', style: const TextStyle(fontFamily:'monospace'))]),
+        ])),
+      ),
+      actions:[
+        TextButton(onPressed: ()=>Navigator.pop(context), child: const Text('Отмена')),
+        FilledButton(onPressed: ()=>Navigator.pop(context, _color.value), child: const Text('Выбрать')),
+      ],
     );
   }
 }

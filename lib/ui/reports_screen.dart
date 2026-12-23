@@ -11,6 +11,8 @@ import '../services/download_channel.dart';
 import '../services/report_service.dart';
 import '../utils.dart';
 import 'widgets.dart';
+import 'history_screen.dart';
+import 'settings_screen.dart';
 
 class ReportsScreen extends StatefulWidget {
   const ReportsScreen({super.key});
@@ -77,7 +79,27 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Выписки / Отчёты')),
+    appBar: AppBar(
+      title: const Text('Выписки / Отчёты'),
+      actions: [
+        IconButton(
+          tooltip: 'История операций',
+          icon: const Icon(Icons.history_rounded),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const HistoryScreen()),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Настройки',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const SettingsScreen()),
+          ),
+        ),
+      ],
+    ),
     body: Consumer<AppStore>(
       builder: (context, store, _) {
         final records = ReportService.filterRecords(store.records, _period);
