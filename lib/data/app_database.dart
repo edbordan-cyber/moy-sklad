@@ -24,7 +24,7 @@ class AppDatabase {
   Database? _db;
   Future<String>? _cachedPath;
 
-  static const int schemaVersion = 14;
+  static const int schemaVersion = 15;
   static const String fileName = 'moy_sklad.db';
 
   Future<String> get path {
@@ -60,6 +60,12 @@ class AppDatabase {
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
+      onOpen: (db) async {
+        // Защитная проверка при каждом открытии БД: гарантируем наличие всех
+        // колонок таблицы materials, чтобы старые БД пользователей
+        // не ломали сохранение материала (например, отсутствие compat_tags).
+        await _applyV15Columns(db);
+      },
       onCreate: (db, version) async {
         final batch = db.batch();
         for (final sql in _schema) {
@@ -83,6 +89,7 @@ class AppDatabase {
         await _applyV12Columns(db);
         await _applyV13Columns(db);
         await _applyV14Columns(db);
+        await _applyV15Columns(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         // Миграция с версии 1 на версию 2: новые таблицы и колонки.
@@ -163,6 +170,12 @@ class AppDatabase {
         // Миграция на версию 14: записи календаря (новая таблица, аддитивно).
         if (oldVersion < 14) {
           await _applyV14Columns(db);
+        }
+        // Миграция на версию 15: гарантированное наличие всех колонок таблицы materials
+        // (compat_tags, photo_names, category_id, sort_order) в существующих БД,
+        // созданных до соответствующих миграций. Без потери данных.
+        if (oldVersion < 15) {
+          await _applyV15Columns(db);
         }
       },
     );
@@ -1405,6 +1418,26 @@ class AppDatabase {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_calendar_events_date ON calendar_events(date)',
     );
+  }
+
+  /// Колонки, которые гарантированно должны быть в таблице materials.
+  /// Добавляются только если отсутствуют (мягкая миграция, без потери данных).
+  static const List<(String, String, String)> _v15Columns = [
+    ('materials', 'category_id', 'TEXT'),
+    ('materials', 'compat_tags', "TEXT NOT NULL DEFAULT ''"),
+    ('materials', 'photo_names', "TEXT NOT NULL DEFAULT ''"),
+    ('materials', 'sort_order', 'INTEGER NOT NULL DEFAULT 0'),
+  ];
+
+  /// Мягкая миграция v15: гарантирует наличие всех колонок таблицы materials
+  /// (compat_tags, photo_names, category_id, sort_order) в существующих БД,
+  /// созданных до соответствующих миграций. Без потери данных.
+  Future<void> _applyV15Columns(Database db) async {
+    for (final (table, column, definition) in _v15Columns) {
+      final info = await db.rawQuery('PRAGMA table_info($table)');
+      if (info.any((row) => row['name'] == column)) continue;
+      await db.execute('ALTER TABLE $table ADD COLUMN $column $definition');
+    }
   }
 
   /// Все записи календаря, упорядоченные по дате и времени.
