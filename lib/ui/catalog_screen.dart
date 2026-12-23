@@ -568,9 +568,11 @@ class CatalogScreenState extends State<CatalogScreen> {
   @override
   Widget build(BuildContext context) {
     final viewMode = context.watch<AppStore>().settings.catalogViewMode;
+    final isCatalogTabActive = context.watch<AppStore>().settings.catalogViewMode == 2;
 
     // Mode 2: Selector mode (full screen, different layout)
-    if (viewMode == 2) {
+    // Показываем selector всегда, когда активна вкладка «Каталог» (устанавливается из AppShell)
+    if (isCatalogTabActive) {
       return _SelectorScreen(
         key: _selectorKey,
         store: context.read<AppStore>(),
@@ -580,6 +582,11 @@ class CatalogScreenState extends State<CatalogScreen> {
         },
       );
     }
+
+    // Обычный режим каталога (viewMode 0 или 1) — возвращаем старый экран
+    // для совместимости, но с ограниченным функционалом
+    final store = context.read<AppStore>();
+    final currentView = store.settings.catalogViewMode;
 
     return Scaffold(
       appBar: AppBar(
@@ -602,7 +609,6 @@ class CatalogScreenState extends State<CatalogScreen> {
             icon: const Icon(Icons.view_module),
             tooltip: 'Подбор изделия',
             onPressed: () async {
-              final store = context.read<AppStore>();
               await store.updateSettings(
                 store.settings.copyWith(catalogViewMode: 2),
               );
@@ -627,6 +633,7 @@ class CatalogScreenState extends State<CatalogScreen> {
   Widget _buildSearchAndFilterBar(BuildContext context) {
     final store = context.read<AppStore>();
     final scheme = Theme.of(context).colorScheme;
+    final isSelector = store.settings.catalogViewMode == 2;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -657,6 +664,42 @@ class CatalogScreenState extends State<CatalogScreen> {
           ),
           const SizedBox(height: 8),
           _buildFilterChips(store),
+          if (isSelector) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _addFolderHere(store),
+                    icon: const Icon(Icons.create_new_folder_outlined),
+                    label: const Text('+ Добавить папку'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.primary,
+                      side: BorderSide(color: scheme.primary.withValues(alpha: 0.5)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _addProductInFolder,
+                    icon: const Icon(Icons.add_circle_outline),
+                    label: const Text('+ Добавить изделие'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: scheme.primary,
+                      side: BorderSide(color: scheme.primary.withValues(alpha: 0.5)),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+                      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );

@@ -74,6 +74,12 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  void _onCatalogTap() {
+    // При нажатии на вкладку «Каталог» сразу переключаемся на режим «Подбор изделия»
+    final store = context.read<AppStore>();
+    store.updateSettings(store.settings.copyWith(catalogViewMode: 2));
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = [
@@ -95,7 +101,12 @@ class _AppShellState extends State<AppShell> {
           destinations: _destinations,
           selectedIndex: _index,
           iconStyle: iconStyle,
-          onTap: (index) => setState(() => _index = index),
+          onTap: (index) {
+            setState(() => _index = index);
+            if (index == _catalogTab) {
+              _onCatalogTap();
+            }
+          },
         ),
       ),
     );
