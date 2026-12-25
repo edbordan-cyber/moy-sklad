@@ -1895,13 +1895,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-        ]), // SliverChildListDelegate
-      ), // SliverList
-    ), // SliverPadding
-  ], // slivers
-), // CustomScrollView
-); // Scaffold
-  }
+        ],
+      ),
+    ),
+  ],
+);
 }
 
 class _ColorPickerDialog extends StatefulWidget {
