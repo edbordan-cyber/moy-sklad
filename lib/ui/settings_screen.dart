@@ -506,13 +506,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: Column(
                   children: [
                     livePreview(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: Align(alignment: Alignment.centerLeft, child: Text('Живое превью (всегда видно при редактировании)', style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.6)))),
-              ),
-              Expanded(child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                      child: Align(alignment: Alignment.centerLeft, child: Text('Живое превью (всегда видно при редактировании)', style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.6)))),
+                    ),
+                    Expanded(child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                  children: [
               const SectionTitle('Оформление и тема'),
               const SizedBox(height: 10),
               Card(
@@ -1753,12 +1753,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ],
-          )),
-            ],
           ),
-        );
-      },
-    );
+        ),
+      ],
+    ),
+  );
   }
 
   /// Чип выбора формы плитки иконки с стеклянным превью.
@@ -1895,10 +1894,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ],
       ),
-    ),
-  ],
-),
-); 
+    );
   }
 }
 
