@@ -1113,19 +1113,19 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
   }
 
   /// Открывает диалог выбора существующих изделий из каталога для пополнения остатка.
-  /// После выбора изделия и количества вызывает adjustProductStock и обновляет список.
+  /// После закрытия диалога перезагружает данные и сбрасывает кэш списка,
+  /// чтобы остатки обновились на экране сразу.
   Future<void> _pickFinishedFromCatalog(AppStore store) async {
-    final result = await showDialog<bool>(
+    await showDialog<bool>(
       context: context,
       builder: (dialogContext) => _FinishedStockPickerDialog(store: store),
     );
-    if (result == true && mounted) {
-      await store.reload();
-      _cachedFinished = null;
-      _cachedFinishedSource = null;
-      _finishedCacheKey = '';
-      setState(() {});
-    }
+    if (!mounted) return;
+    await store.reload();
+    _cachedFinished = null;
+    _cachedFinishedSource = null;
+    _finishedCacheKey = '';
+    setState(() {});
   }
 
   List<Widget> _buildFinishedSliversList(AppStore store, List<Product> items) {
@@ -2327,17 +2327,8 @@ class _MaterialCard extends StatelessWidget {
                                   currentStock: p.stock,
                                 ),
                               );
-                              if (amount == null || amount == 0 || !mounted) return;
+                              if (amount == null || amount == 0) return;
                               await widget.store.adjustProductStock(p.id, amount);
-                              if (!mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Поступление: +${fmt(amount)} шт — ${p.name}',
-                                  ),
-                                ),
-                              );
-                              setState(() {});
                             },
                           );
                         },
