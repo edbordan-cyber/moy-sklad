@@ -1753,12 +1753,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ],
+          )),
+            ],
           ),
         ),
       ],
     ),
   );
-  }
+}
 
   /// Чип выбора формы плитки иконки с стеклянным превью.
   Widget _tileShapeChip(
