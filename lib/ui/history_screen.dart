@@ -113,91 +113,100 @@ class _HistoryScreenState extends State<HistoryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('История операций'),
-        actions: [
-          Consumer<AppStore>(
-            builder: (context, store, _) => IconButton(
-              tooltip: 'Обновить список',
-              icon: const Icon(Icons.refresh),
-              onPressed: () => _refresh(store),
-            ),
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            pinned: false,
+            floating: true,
+            snap: true,
+            title: const Text('История операций'),
+            actions: [
+              Consumer<AppStore>(
+                builder: (context, store, _) => IconButton(
+                  tooltip: 'Обновить список',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () => _refresh(store),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-      body: Consumer<AppStore>(
-        builder: (context, store, _) {
-          if (store.loading) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final records = _visible(store);
-          final auto = _autoRefresh(store);
+          Consumer<AppStore>(
+            builder: (context, store, _) {
+              if (store.loading) {
+                return const SliverToBoxAdapter(
+                  child: Center(child: CircularProgressIndicator()),
+                );
+              }
+              final records = _visible(store);
+              final auto = _autoRefresh(store);
 
-          final summary = _buildSummary(store, records);
+              final summary = _buildSummary(store, records);
 
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: SegmentedButton<bool>(
-                        segments: const [
-                          ButtonSegment(
-                            value: true,
-                            icon: Icon(Icons.bolt_outlined, size: 18),
-                            label: Text('Мгновенно'),
+              return SliverMainAxisGroup(
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    sliver: SliverList(
+                      delegate: SliverChildListDelegate([
+                        Row(
+                          children: [
+                            SegmentedButton<bool>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: true,
+                                  icon: Icon(Icons.bolt_outlined, size: 18),
+                                  label: Text('Мгновенно'),
+                                ),
+                                ButtonSegment(
+                                  value: false,
+                                  icon: Icon(Icons.touch_app_outlined, size: 18),
+                                  label: Text('Вручную'),
+                                ),
+                              ],
+                              selected: {auto},
+                              onSelectionChanged: (values) =>
+                                  _setAuto(store, values.first),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          auto
+                              ? 'Список обновляется автоматически при любых действиях'
+                              : 'Ручной режим: нажмите ⟳ или потяните список вниз',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context).colorScheme.onSurface
+                                .withValues(alpha: 0.55),
                           ),
-                          ButtonSegment(
-                            value: false,
-                            icon: Icon(Icons.touch_app_outlined, size: 18),
-                            label: Text('Вручную'),
-                          ),
-                        ],
-                        selected: {auto},
-                        onSelectionChanged: (values) =>
-                            _setAuto(store, values.first),
-                      ),
+                        ),
+                        summary,
+                      ]),
                     ),
-                  ],
-                ),
-              ),
-              Text(
-                auto
-                    ? 'Список обновляется автоматически при любых действиях'
-                    : 'Ручной режим: нажмите ⟳ или потяните список вниз',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Theme.of(context).colorScheme.onSurface
-                      .withValues(alpha: 0.55),
-                ),
-              ),
-              summary,
-              Expanded(
-                child: records.isEmpty
-                    ? const EmptyState(
+                  ),
+                  if (records.isEmpty)
+                    SliverToBoxAdapter(
+                      child: const EmptyState(
                         icon: Icons.history,
                         title: 'Операций пока нет',
                         subtitle: 'Здесь появятся факты производства и списания материалов.',
-                      )
-                    : RefreshIndicator(
-                        onRefresh: () => _refresh(store),
-                        child: ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          itemCount: records.length,
-                          itemBuilder: (context, index) => _RecordTile(
-                            record: records[index],
-                            onDelete: () =>
-                                _deleteRecord(store, records[index]),
-                          ),
-                        ),
                       ),
-              ),
-            ],
-          );
-        },
+                    )
+                  else
+                    SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => _RecordTile(
+                          record: records[index],
+                          onDelete: () =>
+                              _deleteRecord(store, records[index]),
+                        ),
+                        childCount: records.length,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }

@@ -391,8 +391,8 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                   valueListenable: _headerVisible,
                   builder: (context, headerVisible, _) => ClipRect(
                     child: AnimatedSize(
-                      duration: const Duration(milliseconds: 220),
-                      curve: Curves.easeInOutCubic,
+                      duration: const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
                       alignment: Alignment.topCenter,
                       child: headerVisible
                           ? SizedBox(

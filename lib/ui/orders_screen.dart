@@ -393,7 +393,6 @@ class OrdersScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Готово к отгрузке')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAdd(context),
         icon: const Icon(Icons.add),
@@ -417,33 +416,43 @@ class OrdersScreen extends StatelessWidget {
           final unpaid = items.where((o) => o.payStatus == kPayUnpaid).length;
           final partial = items.where((o) => o.payStatus == kPayPartial).length;
           final paid = items.where((o) => o.payStatus == kPayPaid).length;
-          return Column(
-            children: [
-              Padding(
+          return CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                pinned: false,
+                floating: true,
+                snap: true,
+                title: const Text('Готово к отгрузке'),
+              ),
+              SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Row(
-                  children: [
-                    const Icon(Icons.local_shipping_outlined, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Позиций: ${items.length} • Оплачено: $paid • '
-                        'Не оплачено: $unpaid • Частично: $partial',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                sliver: SliverToBoxAdapter(
+                  child: Row(
+                    children: [
+                      const Icon(Icons.local_shipping_outlined, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Позиций: ${items.length} • Оплачено: $paid • '
+                          'Не оплачено: $unpaid • Частично: $partial',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
-                  itemCount: items.length,
-                  itemBuilder: (context, index) =>
-                      _itemCard(context, store, items[index], index, items.length),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 96),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) =>
+                        _itemCard(context, store, items[index], index, items.length),
+                    childCount: items.length,
+                  ),
                 ),
               ),
             ],

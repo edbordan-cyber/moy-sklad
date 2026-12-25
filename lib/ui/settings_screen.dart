@@ -494,17 +494,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
           );
         }
         return Scaffold(
-          appBar: AppBar(title: const Text('Настройки')),
-          body: Column(
-            children: [
-              livePreview(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                child: Align(alignment: Alignment.centerLeft, child: Text('Живое превью (всегда видно при редактировании)', style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.6)))),
+          body: CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                pinned: false,
+                floating: true,
+                snap: true,
+                title: const Text('Настройки'),
               ),
-              Expanded(child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
+              SliverToBoxAdapter(
+                child: livePreview(),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                  child: Align(alignment: Alignment.centerLeft, child: Text('Живое превью (всегда видно при редактировании)', style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.6)))),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
               const SectionTitle('Оформление и тема'),
               const SizedBox(height: 10),
               Card(
@@ -1885,9 +1895,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-        ],
-      ),
-    );
+        ]), // SliverChildListDelegate
+      ), // SliverList
+    ), // SliverPadding
+  ], // slivers
+), // CustomScrollView
+); // Scaffold
   }
 }
 

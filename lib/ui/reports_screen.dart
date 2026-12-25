@@ -79,35 +79,39 @@ class _ReportsScreenState extends State<ReportsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Выписки / Отчёты'),
-      actions: [
-        IconButton(
-          tooltip: 'История операций',
-          icon: const Icon(Icons.history_rounded),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const HistoryScreen()),
-          ),
+    body: CustomScrollView(
+      slivers: [
+        SliverAppBar(
+          pinned: false,
+          floating: true,
+          snap: true,
+          title: const Text('Выписки / Отчёты'),
+          actions: [
+            IconButton(
+              tooltip: 'История операций',
+              icon: const Icon(Icons.history_rounded),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const HistoryScreen()),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Настройки',
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              ),
+            ),
+          ],
         ),
-        IconButton(
-          tooltip: 'Настройки',
-          icon: const Icon(Icons.settings_outlined),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const SettingsScreen()),
-          ),
-        ),
-      ],
-    ),
-    body: Consumer<AppStore>(
-      builder: (context, store, _) {
-        final records = ReportService.filterRecords(store.records, _period);
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
+        Consumer<AppStore>(
+          builder: (context, store, _) {
+            final records = ReportService.filterRecords(store.records, _period);
+            return SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+              sliver: SliverList(
+                delegate: SliverChildListDelegate([
               const SectionTitle('Период'),
               const SizedBox(height: 10),
               Wrap(
@@ -202,12 +206,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
               ),
-            ],
-          ),
-        );
-      },
-    ),
-  );
+            ]), // SliverChildListDelegate
+          ), // SliverList
+        ), // SliverPadding
+      }, // builder
+    ), // Consumer
+    ], // slivers
+  ), // CustomScrollView
+); // Scaffold
 }
 
 class _InfoRow extends StatelessWidget {

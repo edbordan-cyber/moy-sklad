@@ -96,32 +96,40 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Изделие'),
-      actions: [
-        Consumer<AppStore>(
-          builder: (context, store, _) {
-            final product = store.productById(widget.productId);
-            if (product == null) return const SizedBox.shrink();
-            return Row(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.edit_outlined),
-                  tooltip: 'Редактировать',
-                  onPressed: () => _edit(store, product),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: 'Удалить',
-                  onPressed: () => _delete(store, product),
-                ),
-              ],
-            );
-          },
-        ),
-      ],
-    ),
-    body: Consumer<AppStore>(
+    body: NestedScrollView(
+      headerSliverBuilder: (context, innerBoxIsScrolled) {
+        return [
+          SliverAppBar(
+            pinned: false,
+            floating: true,
+            snap: true,
+            title: const Text('Изделие'),
+            actions: [
+              Consumer<AppStore>(
+                builder: (context, store, _) {
+                  final product = store.productById(widget.productId);
+                  if (product == null) return const SizedBox.shrink();
+                  return Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined),
+                        tooltip: 'Редактировать',
+                        onPressed: () => _edit(store, product),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: 'Удалить',
+                        onPressed: () => _delete(store, product),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ];
+      },
+      body: Consumer<AppStore>(
       builder: (context, store, _) {
         final product = store.productById(widget.productId);
         if (product == null) {
@@ -385,6 +393,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           ),
         );
       },
+    ),
     ),
   );
 }
