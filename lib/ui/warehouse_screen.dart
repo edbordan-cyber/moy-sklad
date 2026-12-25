@@ -351,21 +351,7 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
               onPressed: () async {
                 final store = context.read<AppStore>();
                 if (_tabIndex == 0) {
-                  Navigator.push<bool>(
-                    context,
-                    MaterialPageRoute<bool>(
-                      builder: (_) => const ProductEditorScreen(),
-                    ),
-                  ).then((saved) {
-                    if (saved == true && mounted) {
-                      store.reload();
-                      // Сбрасываем кэш после сохранения
-                      _cachedFinished = null;
-                      _cachedFinishedSource = null;
-                      _finishedCacheKey = '';
-                      setState(() {});
-                    }
-                  });
+                  await _pickFinishedFromCatalog(store);
                 } else {
                   await _openEditor(store, null);
                 }
@@ -822,6 +808,10 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
       product.id,
       delta > 0 ? amount : -amount,
     );
+    // Сбрасываем кэш после сохранения, чтобы гарантировать обновление списка изделий
+    _cachedFinished = null;
+    _cachedFinishedSource = null;
+    _finishedCacheKey = '';
     if (!mounted) return;
     if (delta < 0) {
       await AlertController.instance.showLowStock(low, store.settings);
@@ -1120,6 +1110,22 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
       return;
     }
     await AlertController.instance.showLowStock(names, store.settings);
+  }
+
+  /// Открывает диалог выбора существующих изделий из каталога для пополнения остатка.
+  /// После выбора изделия и количества вызывает adjustProductStock и обновляет список.
+  Future<void> _pickFinishedFromCatalog(AppStore store) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => _FinishedStockPickerDialog(store: store),
+    );
+    if (result == true && mounted) {
+      await store.reload();
+      _cachedFinished = null;
+      _cachedFinishedSource = null;
+      _finishedCacheKey = '';
+      setState(() {});
+    }
   }
 
   List<Widget> _buildFinishedSliversList(AppStore store, List<Product> items) {
@@ -2083,6 +2089,273 @@ class _MaterialCard extends StatelessWidget {
     );
   }
 }
+
+  /// Диалог выбора существующих изделий из каталога для пополнения остатка на складе.
+  /// Поиск по названию и артикулу (несколько слов, без регистра, цифры без #),
+  /// сортировка (совместно с поиском), надпись «Ничего не найдено».
+  class _FinishedStockPickerDialog extends StatefulWidget {
+    final AppStore store;
+
+    const _FinishedStockPickerDialog({required this.store});
+
+    @override
+    State<_FinishedStockPickerDialog> createState() => _FinishedStockPickerDialogState();
+  }
+
+  class _FinishedStockPickerDialogState extends State<_FinishedStockPickerDialog> {
+    final _search = TextEditingController();
+    int _sortMode = 0; // 0: название А→Я, 1: название Я→А, 2: артикул ↑, 3: артикул ↓, 4: наличие сначала
+
+    @override
+    void dispose() {
+      _search.dispose();
+      super.dispose();
+    }
+
+    /// Фильтрация и сортировка изделий по поисковому запросу.
+    List<Product> _filteredSorted(AppStore store) {
+      final query = _search.text.trim();
+      var items = store.products.toList();
+
+      if (query.isNotEmpty) {
+        final words = query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+        if (words.isNotEmpty) {
+          items = items.where((p) {
+            final haystack = '${p.name} ${p.article}'.toLowerCase();
+            return words.every((w) => haystack.contains(w));
+          }).toList();
+        }
+      }
+
+      switch (_sortMode) {
+        case 0: // Название (А → Я)
+          items.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+          break;
+        case 1: // Название (Я → А)
+          items.sort((a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()));
+          break;
+        case 2: // Артикул (возрастание)
+          items.sort((a, b) {
+            final aa = a.article.isEmpty ? '\uFFFF' : a.article;
+            final bb = b.article.isEmpty ? '\uFFFF' : b.article;
+            return aa.compareTo(bb);
+          });
+          break;
+        case 3: // Артикул (убывание)
+          items.sort((a, b) {
+            final aa = a.article.isEmpty ? '' : a.article;
+            final bb = b.article.isEmpty ? '' : b.article;
+            return bb.compareTo(aa);
+          });
+          break;
+        case 4: // Наличие (сначала в наличии)
+          items.sort((a, b) {
+            final ha = a.stock > 0 ? 0 : 1;
+            final hb = b.stock > 0 ? 0 : 1;
+            if (ha != hb) return ha.compareTo(hb);
+            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          });
+          break;
+      }
+      return items;
+    }
+
+    String _sortLabel(int mode) => switch (mode) {
+          0 => 'По названию (А → Я)',
+          1 => 'По названию (Я → А)',
+          2 => 'По артикулу (возрастание)',
+          3 => 'По артикулу (убывание)',
+          4 => 'По наличию (сначала в наличии)',
+          _ => 'По умолчанию',
+        };
+
+    Future<void> _pickSortMode() async {
+      final selected = await showDialog<int>(
+        context: context,
+        builder: (dialogContext) {
+          final scheme = Theme.of(dialogContext).colorScheme;
+          return AlertDialog(
+            title: const Text('Сортировка изделий'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: List.generate(5, (i) {
+                final selected = i == _sortMode;
+                return ListTile(
+                  leading: Icon(
+                    Icons.radio_button_checked,
+                    color: selected ? scheme.primary : null,
+                    size: 20,
+                  ),
+                  title: Text(
+                    _sortLabel(i),
+                    style: TextStyle(
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.normal,
+                    ),
+                  ),
+                  onTap: () => Navigator.pop(dialogContext, i),
+                );
+              }),
+            ),
+          );
+        },
+      );
+      if (selected != null && selected != _sortMode) {
+        setState(() => _sortMode = selected);
+      }
+    }
+
+    @override
+    Widget build(BuildContext context) {
+      final scheme = Theme.of(context).colorScheme;
+      final items = _filteredSorted(widget.store);
+      final hasQuery = _search.text.trim().isNotEmpty;
+
+      return AlertDialog(
+        backgroundColor: AppThemeCard.color(
+          AppThemeKind.values[widget.store.settings.themeIndex % AppThemeKind.values.length],
+        ),
+        title: const Text('Выберите изделие из каталога'),
+        contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Строка поиска
+              TextField(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'Поиск по названию или артикулу...',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: hasQuery
+                      ? IconButton(
+                          icon: const Icon(Icons.clear, size: 20),
+                          tooltip: 'Очистить',
+                          onPressed: () {
+                            _search.clear();
+                            setState(() {});
+                          },
+                        )
+                      : null,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                ),
+              ),
+              const SizedBox(height: 10),
+              // Кнопка сортировки
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _pickSortMode,
+                  icon: const Icon(Icons.sort, size: 18),
+                  label: Text(_sortLabel(_sortMode)),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    textStyle: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              // Список изделий
+              SizedBox(
+                height: 400,
+                child: items.isEmpty
+                    ? Center(
+                        child: Text(
+                          'Ничего не найдено',
+                          style: TextStyle(
+                            color: scheme.onSurface.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: items.length,
+                        itemBuilder: (context, index) {
+                          final p = items[index];
+                          return ListTile(
+                            dense: true,
+                            leading: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: SizedBox.fromSize(
+                                size: const Size(44, 44),
+                                child: p.photos.isNotEmpty
+                                    ? StoredImage(
+                                        fileName: p.photos.first,
+                                        fit: BoxFit.cover,
+                                      )
+                                    : Container(
+                                        color: scheme.surfaceContainerHighest,
+                                        child: Icon(
+                                          Icons.precision_manufacturing_outlined,
+                                          color: scheme.onSurface.withValues(alpha: 0.38),
+                                          size: 22,
+                                        ),
+                                      ),
+                              ),
+                            ),
+                            title: Text(
+                              p.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              p.article.isNotEmpty ? 'Арт. ${p.article}' : '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: scheme.onSurface.withValues(alpha: 0.65),
+                              ),
+                            ),
+                            trailing: Text(
+                              '${fmt(p.stock)} шт',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: p.stock > 0 ? scheme.primary : scheme.error,
+                              ),
+                            ),
+                            onTap: () async {
+                              Navigator.pop(context);
+                              final amount = await showDialog<double?>(
+                                context: context,
+                                builder: (dialogContext) => _AdjustProductDialog(
+                                  delta: 1,
+                                  productName: p.name,
+                                  currentStock: p.stock,
+                                ),
+                              );
+                              if (amount == null || amount == 0 || !mounted) return;
+                              await widget.store.adjustProductStock(p.id, amount);
+                              if (!mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Поступление: +${fmt(amount)} шт — ${p.name}',
+                                  ),
+                                ),
+                              );
+                              setState(() {});
+                            },
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Закрыть'),
+          ),
+        ],
+      );
+    }
+  }
 
 class _ChipInfo extends StatelessWidget {
   final String label;
