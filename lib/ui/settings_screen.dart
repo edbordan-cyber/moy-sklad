@@ -503,18 +503,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: const Text('Настройки'),
               ),
               SliverToBoxAdapter(
-                child: livePreview(),
+                child: Column(
+                  children: [
+                    livePreview(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                child: Align(alignment: Alignment.centerLeft, child: Text('Живое превью (всегда видно при редактировании)', style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.6)))),
               ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                  child: Align(alignment: Alignment.centerLeft, child: Text('Живое превью (всегда видно при редактировании)', style: TextStyle(fontSize: 11, color: scheme.onSurface.withValues(alpha: 0.6)))),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
+              Expanded(child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+            children: [
               const SectionTitle('Оформление и тема'),
               const SizedBox(height: 10),
               Card(
@@ -1899,7 +1897,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
     ),
   ],
-);
+),
+); 
+  }
 }
 
 class _ColorPickerDialog extends StatefulWidget {
